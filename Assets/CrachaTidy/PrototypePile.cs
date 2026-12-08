@@ -14,7 +14,7 @@ public sealed class PrototypePile : MonoBehaviour
 
     private readonly List<PrototypeBadge> exposed = new(LayerSize);
     private PrototypeArchive archive;
-    private List<int> contents;
+    private IReadOnlyList<int> contents;
     private Vector3 originalScale;
     private int cursor;
     private readonly PrototypeBadge[] boxSlots = new PrototypeBadge[6];
@@ -34,7 +34,7 @@ public sealed class PrototypePile : MonoBehaviour
     public Bounds VisualBounds => IsOpenBox ? new Bounds(spreadOrigin.position, new(.83f, .35f, .52f)) :
         new Bounds(mound.position, mound.lossyScale);
 
-    public void Initialize(PrototypeArchive owner, List<int> ids)
+    public void Initialize(PrototypeArchive owner, IReadOnlyList<int> ids)
     {
         archive = owner;
         contents = ids;

@@ -22,13 +22,13 @@ public sealed class PrototypeContainer : MonoBehaviour
     public int ContainerId => containerId;
     public int Unrevealed => contents == null ? 0 : contents.Count - next;
 
-    public void Initialize(PrototypeArchive owner, List<int> ids)
+    public void Initialize(PrototypeArchive owner, IReadOnlyList<int> ids)
     {
         if (ids.Count > MaxStack)
             throw new InvalidOperationException($"{displayName} has more than one stack.");
 
         archive = owner;
-        contents = ids;
+        contents = new List<int>(ids);
         closedPosition = drawerFront.position;
         revealTray.gameObject.SetActive(false);
     }

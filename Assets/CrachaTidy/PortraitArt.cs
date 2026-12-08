@@ -33,7 +33,7 @@ namespace CrachaTidy
             return code + 1;
         }
 
-        public static Color32[] Render(int recipe)
+        public static int[] Decode(int recipe)
         {
             int value = recipe - 1;
             var layers = new int[Counts.Length];
@@ -42,6 +42,12 @@ namespace CrachaTidy
                 layers[i] = value % Counts[i];
                 value /= Counts[i];
             }
+            return layers;
+        }
+
+        public static Color32[] Render(int recipe)
+        {
+            int[] layers = Decode(recipe);
             int head = layers[0], hair = layers[2], eyes = layers[4], brows = layers[5], accessory = layers[7];
             int width = 12 + head;
             var pixels = new Color32[Size * Size];

@@ -24,10 +24,13 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
     [SerializeField] private Doorway[] doorways;
 
     private readonly List<PrototypeBadge> dynamicCards = new();
-    private readonly PrototypeBadge[] detailedCards = new PrototypeBadge[4];
-    private readonly float[] detailDistance = new float[4];
+    private const int DetailBudget = 16;
+    private const float DetailReach = 5f;
+    private readonly PrototypeBadge[] detailedCards = new PrototypeBadge[DetailBudget];
+    private readonly float[] detailDistance = new float[DetailBudget];
     private List<Renderer>[] roomRenderers;
     private PrototypeArchive archive;
+    private PrototypePlayer player;
     private Camera view;
     private int lastVisible = -1;
     private int visible;
@@ -42,6 +45,7 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
     {
         view = Camera.main;
         archive = FindFirstObjectByType<PrototypeArchive>();
+        player = FindFirstObjectByType<PrototypePlayer>();
         roomRenderers = new List<Renderer>[rooms.Length];
         for (int i = 0; i < rooms.Length; i++)
             roomRenderers[i] = new List<Renderer>();
@@ -120,6 +124,7 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
 
         Array.Clear(detailedCards, 0, detailedCards.Length);
         Array.Fill(detailDistance, float.PositiveInfinity);
+        PrototypeBadge aimedBadge = player != null ? player.AimedBadge : null;
         int pinned = 0;
         for (int i = dynamicCards.Count - 1; i >= 0; i--)
         {
@@ -142,10 +147,18 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
             }
             if (carried || hidden)
                 continue;
-            Vector3 delta = badge.transform.position - view.transform.position;
-            float distance = delta.sqrMagnitude;
-            if (distance > 1.21f || Vector3.Dot(delta, view.transform.forward) < .05f)
-                continue;
+            float distance = -1f;
+            if (badge != aimedBadge)
+            {
+                Vector3 delta = badge.transform.position - view.transform.position;
+                distance = delta.sqrMagnitude;
+                if (distance > DetailReach * DetailReach)
+                    continue;
+                Vector3 screen = view.WorldToViewportPoint(badge.transform.position);
+                if (screen.z < view.nearClipPlane || screen.x < 0f || screen.x > 1f ||
+                    screen.y < 0f || screen.y > 1f)
+                    continue;
+            }
             for (int rank = 0; rank < detailedCards.Length; rank++)
             {
                 if (distance >= detailDistance[rank])

@@ -23,10 +23,12 @@ namespace CrachaTidy
         public const int CeoPortrait = 302151;
         public const string DefaultPlayerTitle = "Badge Records Assistant";
         private readonly BadgeRosterData data;
+        private readonly ProductionRoster production;
         private readonly Dictionary<int, BadgeIdentity> overrides = new();
         private readonly Dictionary<string, int> names = new(StringComparer.Ordinal);
         private readonly Dictionary<string, int> portraits = new(StringComparer.Ordinal);
         public bool Confirmed { get; private set; }
+        public int Count => production != null ? production.Count : data.badges.Length;
 
         public BadgeRoster(BadgeRosterData data)
         {
@@ -40,13 +42,46 @@ namespace CrachaTidy
             }
         }
 
+        private BadgeRoster(ProductionRoster production) => this.production = production;
+
         public static BadgeRoster Load()
         {
+            string resource = "Office Badge Roster";
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 0; i + 1 < args.Length; i++)
+            {
+                if (args[i] == "-badgeRosterSize" && (args[i + 1] == "10000" || args[i + 1] == "100000"))
+                {
+                    resource += " " + args[i + 1];
+                    break;
+                }
+            }
+            if (Resources.Load<TextAsset>(resource) is { } baked)
+            {
+                if (!bakedRosters.TryGetValue(baked, out var table))
+                    bakedRosters.Add(baked, table = new ProductionRoster(baked.bytes));
+                return new BadgeRoster(table);
+            }
             var asset = Resources.Load<TextAsset>("Prototype Badge Roster");
             return new BadgeRoster(JsonUtility.FromJson<BadgeRosterData>(asset.text));
         }
 
-        public BadgeIdentity Get(int id) => overrides.TryGetValue(id, out var badge) ? badge : data.badges[id - 1];
+        private static readonly Dictionary<TextAsset, ProductionRoster> bakedRosters = new();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ClearReadOnlyTables() => bakedRosters.Clear();
+
+        public BadgeIdentity Get(int id) => overrides.TryGetValue(id, out var badge) ? badge :
+            production != null ? production.Get(id) : data.badges[id - 1];
+
+        public IReadOnlyList<int> CardsAt(int location)
+        {
+            if (production != null)
+                return production.CardsAt(location);
+            var badges = Array.FindAll(data.badges, badge => badge.containerId == location);
+            Array.Sort(badges, (left, right) => left.placementOrder.CompareTo(right.placementOrder));
+            return Array.ConvertAll(badges, badge => badge.badgeId);
+        }
 
         public bool TryConfirm(string name, int portrait, string jobTitle, out string error)
         {
@@ -74,17 +109,21 @@ namespace CrachaTidy
             if (error != null)
                 return false;
 
-            if (names.TryGetValue(NameKey(name), out int nameMatch))
+            int nameMatch = production != null ? production.MatchName(name) :
+                names.TryGetValue(NameKey(name), out int matchedName) ? matchedName : 0;
+            if (nameMatch != 0)
             {
                 var badge = Get(nameMatch);
-                badge.fullName = Array.Find(data.reserves, reserve => NameKey(reserve.fullName) != NameKey(name)).fullName;
+                badge.fullName = ReserveAt(0).fullName;
                 overrides[nameMatch] = badge;
             }
 
-            if (portraits.TryGetValue(portraitKey, out int portraitMatch))
+            int portraitMatch = production != null ? production.MatchPortrait(portrait) :
+                portraits.TryGetValue(portraitKey, out int matchedPortrait) ? matchedPortrait : 0;
+            if (portraitMatch != 0)
             {
                 var badge = Get(portraitMatch);
-                var replacement = Array.Find(data.reserves, reserve => reserve.portraitKey != portraitKey);
+                var replacement = ReserveAt(0);
                 badge.portraitId = replacement.portraitId;
                 badge.portraitKey = replacement.portraitKey;
                 overrides[portraitMatch] = badge;
@@ -99,6 +138,8 @@ namespace CrachaTidy
             Confirmed = true;
             return true;
         }
+
+        private BadgeIdentity ReserveAt(int index) => production != null ? ProductionRoster.Reserve(index) : data.reserves[index];
 
         private static bool IsExecutiveTitle(string title)
         {

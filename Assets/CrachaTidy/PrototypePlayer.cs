@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 public sealed class PrototypePlayer : MonoBehaviour
 {
     public const int HandCapacity = 3;
-    private const float Reach = 2.3f;
+    public const float BadgeReach = 2.3f;
 
     [SerializeField] private Camera view;
     private FirstPersonController locomotion;
@@ -19,11 +19,13 @@ public sealed class PrototypePlayer : MonoBehaviour
     private BadgeOutline activeOutline;
     private BadgeOutline pickupOutline;
     private PrototypeBadge pickupTarget;
+    public PrototypeBadge AimedBadge { get; private set; }
     private Transform grip;
     private bool inspecting;
     private string feedback;
     private float feedbackUntil;
     private PrototypeOnboarding onboarding;
+    private bool scriptedRoute;
 
     private void Awake()
     {
@@ -48,6 +50,8 @@ public sealed class PrototypePlayer : MonoBehaviour
 
     private void Update()
     {
+        if (scriptedRoute)
+            return;
         var keyboard = Keyboard.current;
         var mouse = Mouse.current;
         if (keyboard == null || mouse == null)
@@ -109,9 +113,22 @@ public sealed class PrototypePlayer : MonoBehaviour
                 Report("Nothing in reach");
             hitTarget = TryAim(out hit);
         }
-        pickupTarget = hitTarget && hand.Count < HandCapacity
-            ? hit.collider.GetComponentInParent<PrototypeBadge>() : null;
+        AimedBadge = hitTarget ? hit.collider.GetComponentInParent<PrototypeBadge>() : null;
+        pickupTarget = hand.Count < HandCapacity ? AimedBadge : null;
         pickupOutline.ShowOn(pickupTarget);
+    }
+
+    internal void BeginPerformanceRoute()
+    {
+        scriptedRoute = true;
+        onboarding?.Close();
+        SetCursor(false);
+    }
+
+    internal void SetPerformanceLookPitch(float pitch)
+    {
+        if (locomotion != null && locomotion.CinemachineCameraTarget != null)
+            locomotion.CinemachineCameraTarget.transform.localRotation = Quaternion.Euler(pitch, 0, 0);
     }
 
     private int InteractionMask => gameObject.layer == 0
@@ -120,7 +137,7 @@ public sealed class PrototypePlayer : MonoBehaviour
     private bool TryAim(out RaycastHit hit)
     {
         Transform eye = view.transform;
-        return Physics.Raycast(eye.position, eye.forward, out hit, Reach, InteractionMask, QueryTriggerInteraction.Ignore);
+        return Physics.Raycast(eye.position, eye.forward, out hit, BadgeReach, InteractionMask, QueryTriggerInteraction.Ignore);
     }
 
     private void Interact(RaycastHit hit)
@@ -355,6 +372,7 @@ public sealed class PrototypePlayer : MonoBehaviour
 
     private void ClearPickupTarget()
     {
+        AimedBadge = null;
         pickupTarget = null;
         pickupOutline?.ShowOn(null);
     }

@@ -2,13 +2,15 @@
 
 **Current phase:** 4. Office and CEO route
 
-**Status:** Phase 5.3 is implemented at 500 playable badges. Unity verified shared badge geometry, card reuse, open-box promotion, and the detailed-face budget in Play Mode. The production bake, standalone profiling, and visual walkthrough remain open.
+**Status:** Phase 5 implementation is complete. The standalone million-badge baseline passed the frame-time target on the available PC. Minimum-spec and visual validation are open below.
 
 Update this checklist as implementation progresses. Check a substep when it is complete, and check its completion criterion once verified. Record milestones, changes in scope, and blockers in the progress log.
 
 The [game design plan](Cracha%20Tidy%20-%20Game%20Design%20Plan.docx) describes the game. This checklist tracks implementation. Build power-ups and upgrades in Phase 7 and save/load in Phase 8.
 
 The [roster and save design](Roster%20and%20Save%20Design.md) records the portrait capacity, collision behavior, regional name targets, and compact save format.
+
+The [Phase 5 performance baseline](Phase%205%20Performance%20Baseline.md) records the standalone benchmark, the machine it ran on, and how to reproduce it.
 
 Read the [art performance guide](Art%20Performance%20Guide.md) before changing any artwork, assets, shaders, lighting, or room geometry.
 
@@ -94,7 +96,7 @@ The 500-card scene contains **410 badges in eight pile patches, 84 in seven draw
 - [x] **Keep gameplay independent of the visual detail.** Pile IDs seed the surface pattern. The source owns the ordered badge IDs, remaining stock, and exposed cards independently from the renderer.
 - [x] **Distant piles:** Opaque low-poly mounds use the shared card-edge texture. Only the disturbed mound shrinks as the player exposes a layer.
 - [x] **Midrange piles:** Seeded, combined meshes add recognizable lightweight badge shapes. They use the shared atlas and carry no individual Rigidbody, collider, or world-space Canvas.
-- [x] **Interactable cards:** Real cards reuse one beveled mesh with a lanyard slot, one opaque material, and one simple collider. The pool starts with 16 cards, and the active focused badge gets priority within four detailed faces. A bounded shared portrait cache limits texture churn.
+- [x] **Interactable cards:** Real cards reuse one beveled mesh with a lanyard slot, one opaque material, and one simple collider. The pool starts with 16 cards. The active badge and the badge under the crosshair get priority, and up to 16 visible badges show faces within five meters. A bounded shared portrait cache limits texture churn.
 - [x] **Separate placement from simulation.** Buried cards have no physics or individual renderers. Room visibility suppresses distant props and card details. Proxy stock and movable cards are excluded from baked occluders.
 
 #### 5.3a Open badge boxes
@@ -106,22 +108,22 @@ The 500-card scene contains **410 badges in eight pile patches, 84 in seven draw
 
 ### Phase 5 culling choice
 
-- [ ] **Baseline, free and built in:** Use Unity 6.3’s baked occlusion for static walls, fixed shelving, and other solid room dividers. Combine it with room visibility and capped interactive-card pools. Keep shrinking piles out of the static occluder bake. Check closed doors, open doors, long corridors, and handheld badges for incorrect hiding. [Unity 6.3 occlusion culling](https://docs.unity.com/en-us/engine/6000.3/manual/cameras/occlusion-culling/occlusion-culling)
+- [x] **Baseline, free and built in:** Saved Unity 6.3’s baked occlusion data for fixed walls and the room view volume. Room visibility and card pooling remain active. Shrinking piles, moving doors, and carried badges are excluded from the static occluders. [Unity 6.3 occlusion culling](https://docs.unity.com/en-us/engine/6000.3/manual/cameras/occlusion-culling/occlusion-culling)
 - [ ] **Optional PC comparison:** Profile URP GPU Occlusion with GPU Resident Drawer on supported Forward+ hardware after the baseline is working. Use Frame Debugger and the Profiler to confirm batching and whether frame time improves. The project’s PC URP asset currently has GPU Resident Drawer disabled. Unity lists a related culling issue that was not reproducible on 6000.3.19f1, so check this project’s 6000.3.14f1 patch before adopting the GPU route. [GPU occlusion](https://docs.unity.com/en-us/engine/6000.3/manual/analysis/graphics-performance-profiling/in-urp/gpu-culling) · [GPU Resident Drawer](https://docs.unity.com/en-us/engine/6000.3/manual/analysis/graphics-performance-profiling/in-urp/reduce-draw-calls-urp/reduce-rendering-work-on-cpu/gpu-resident-drawer) · [Unity issue tracker](https://issuetracker.unity3d.com/issues/23217/gpu-occlusion-culling-fails-to-cull-obstructed-instances-when-gpu-resident-drawer-is-enabled)
 - [ ] **Free Asset Store candidate:** InstantOC Dynamic Occlusion Culling + LOD is free. Its listing shows a 2016 release for Unity 5.3.4 and does not establish Unity 6.3 URP compatibility. Evaluate it only in an isolated copy if the built-in baseline misses budget. No dependency is needed for the proposed implementation. [InstantOC](https://assetstore.unity.com/packages/tools/camera/instantoc-dynamic-occlusion-culling-lod-6391)
 
 ### Phase 5 roster bake
 
-- [ ] Build curated regional pools of given names and surnames, preserving display accents and multi-part surnames. Use a target of six groups with 500 entries of each kind, about 1.5 million candidate pairs before filtering. Weight combinations by compatible naming traditions, then deduplicate normalized full names globally. Require at least one million accepted names plus reserve headroom after filtering. Add more source names if the measured count falls short.
-- [ ] Bake the versioned roster offline with stable badge IDs, unique display-name references, portrait recipe IDs, title IDs, and initial placements. Reserve the player slot and fixed CEO identity first. Keep a separate pool of safe names and portraits disjoint from the active roster. Deduplicate portraits by their rendered pixels during the bake and compare the output across two builds.
-- [ ] Ship compact integer tables, shared name and title dictionaries, packed portrait recipes, and placement indexes. Compose portrait images from shared layers as cards become visible. Use a bounded cache and compact sorted indexes for player name and portrait checks.
+- [x] Curated regional name tokens give **1,710,720 unique three-part full-name combinations**, preserving accents. The original candidate-pair approach was replaced by given name, middle name, and surname indexes.
+- [x] Baked **999,998 ordinary identities**, the player slot, the CEO, and **1,024 separate replacement slots**. The production portrait list is a unique subset of the previously verified rendered designs. Two bakes reproduced identical files at all three tiers. Unity verified safe substitutions for production cards at both ends of the roster.
+- [x] The **16,000,596-byte** million-card file contains packed names, portraits, roles, and placement indexes. Each pile reads directly from its indexed range. Portraits are composed on demand, and collision lookup reverses the deterministic name and portrait ordering.
 
 ### 5.4 Prove performance in a standalone build
 
-- [ ] Build one room with one working pile and one finite drawer. Play through repeated layer removal and card inspection. Expand to connected rooms with 10,000 records, then stress the representation with 100,000 before connecting the full million-record roster.
-- [ ] Profile the largest pile, a doorway with multiple rooms visible, repeated batch returns, and a 10-minute cleanup session. Capture CPU and GPU frame time, 95th-percentile frame time, draws and SetPass calls, allocations, active colliders, memory growth, and transition hitches. Compare room gating alone, baked occlusion, and the optional GPU path on the same route.
-- [ ] Use starting budgets of 60 FPS at 1080p on the agreed minimum PC, a 95th-percentile frame time of 16.7 ms, up to 32 interactive cards and four detailed faces visible at once, and at most 20 pile draws in the main camera color pass in the busiest room. Treat these as targets to verify in a standalone build. Record any budget changes with the measurements that justify them.
-- [ ] **Completion check.** Two bakes produce identical results. Every badge is reachable exactly once, both target badges can be found with baseline tools, drawers never refill, and the profiled route meets the agreed budgets without visible doorway popping or pile-reveal stalls.
+- [x] Started with working piles and finite drawers, then ran the standalone Windows game with 10,000, 100,000, and 1,000,000 baked records at 1080p.
+- [x] Ran a ten-minute standalone cleanup route at one million badges with baked occlusion, plus a shorter version with room visibility alone and a final route through both open-box rooms. Recorded CPU and GPU timing, allocations, memory growth, and face counts. The pile-only draw count and optional GPU comparison are still separate checks.
+- [ ] The ten-minute baked run met the 16.7 ms p95 frame-time budget at 1080p on the available Ryzen 7 5800X / RTX 3060 Ti PC. It measured 8.68 ms and returned 1,396 badges. Confirm minimum hardware, the 32-interactive-card target under user drops, and the pile-specific draw count in the main camera color pass.
+- [ ] **Completion check.** Two bakes matched byte for byte. Unity verified all million locations, both target finds, both readers, finite drawers, and duplicate-return protection. The final visual walkthrough for doorway and pile transitions and the remaining budgets above still need sign-off.
 
 ## After Phase 5 — Visible badge stacks
 
