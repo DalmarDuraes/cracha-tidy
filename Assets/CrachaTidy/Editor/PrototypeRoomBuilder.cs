@@ -6,7 +6,7 @@ using CrachaTidy;
 using StarterAssets;
 using Unity.Cinemachine;
 
-public static class PrototypeRoomBuilder
+public static partial class PrototypeRoomBuilder
 {
     private const string ScenePath = "Assets/CrachaTidy/Prototype Room.unity";
     private const string MaterialFolder = "Assets/CrachaTidy/Prototype Materials";
@@ -21,6 +21,9 @@ public static class PrototypeRoomBuilder
         if (!EnsureBadgeFonts())
             return;
         EnsurePrismaLogo();
+        var rosterAsset = Resources.Load<TextAsset>("Prototype Badge Roster");
+        if (rosterAsset == null || JsonUtility.FromJson<BadgeRosterData>(rosterAsset.text).version < 4)
+            BadgeRosterBuilder.Bake();
 
         var capsulePrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{ControllerPrefabs}/PlayerCapsule.prefab");
         var cameraPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{ControllerPrefabs}/MainCamera.prefab");
@@ -69,6 +72,10 @@ public static class PrototypeRoomBuilder
                 changed = true;
             }
             changed |= PlaceStartingBadges();
+            changed |= BuildPhaseFour(floor, wall, wood, teal, amber);
+            changed |= BuildPhaseFiveSearch(wall, teal, shader);
+            changed |= BuildPhaseFiveRooms(floor, wall, wood, teal, amber, shader);
+            changed |= BuildPhaseFiveRendering(wood, teal, shader);
             foreach (var badge in Object.FindObjectsByType<PrototypeBadge>(FindObjectsSortMode.None))
                 changed |= badge.RefreshCompanyLogo();
             if (changed)
@@ -95,6 +102,10 @@ public static class PrototypeRoomBuilder
         Block("Exit Reader", new(.87f, 1.25f, 3.77f), new(.15f, .26f, .13f), amber, "Exit reader");
         PlaceArchive(wall, teal);
         PlaceStartingBadges();
+        BuildPhaseFour(floor, wall, wood, teal, amber);
+        BuildPhaseFiveSearch(wall, teal, shader);
+        BuildPhaseFiveRooms(floor, wall, wood, teal, amber, shader);
+        BuildPhaseFiveRendering(wood, teal, shader);
 
         var sun = new GameObject("Prototype Light").AddComponent<Light>();
         sun.type = LightType.Directional;
@@ -147,19 +158,18 @@ public static class PrototypeRoomBuilder
             return false;
         var prefab = (PrototypeBadge)archive.FindProperty("badgePrefab").objectReferenceValue;
         Bounds table = GameObject.Find("Search Desk").GetComponent<BoxCollider>().bounds;
-        cards.arraySize = 7;
-        for (int slot = 0; slot < 7; slot++)
+        var roster = BadgeRoster.Load();
+        cards.arraySize = 6;
+        for (int slot = 0; slot < cards.arraySize; slot++)
         {
-            bool playerCard = slot == 6;
-            int id = playerCard ? PrototypeArchive.PlayerBadgeId : slot + 1;
+            int id = slot + 1;
             var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab.gameObject);
-            instance.name = playerCard ? "Your Badge (Floor)" : $"Desk Badge {id}";
-            Vector3 position = playerCard ? new(0f, .007f, -1.16f) :
-                new(table.center.x + (slot % 3 - 1) * .19f, table.max.y + .006f,
+            instance.name = $"Desk Badge {id}";
+            Vector3 position = new(table.center.x + (slot % 3 - 1) * .19f, table.max.y + .006f,
                     table.min.z + .13f + slot / 3 * .16f);
             instance.transform.SetPositionAndRotation(position, Quaternion.Euler(90f, (slot % 3 - 1) * 12f, 0f));
             var badge = instance.GetComponent<PrototypeBadge>();
-            badge.Configure(PrototypeArchive.IdentityFor(id, playerCard ? 3 : 2));
+            badge.Configure(roster.Get(id));
             PrefabUtility.RecordPrefabInstancePropertyModifications(badge);
             cards.GetArrayElementAtIndex(slot).objectReferenceValue = badge;
         }
@@ -327,7 +337,7 @@ public static class PrototypeRoomBuilder
         return material;
     }
 
-    private static void Block(string name, Vector3 center, Vector3 size, Material material, string label = null)
+    private static GameObject Block(string name, Vector3 center, Vector3 size, Material material, string label = null)
     {
         GameObject block = GameObject.CreatePrimitive(PrimitiveType.Cube);
         block.name = name;
@@ -335,9 +345,10 @@ public static class PrototypeRoomBuilder
         block.transform.localScale = size;
         block.GetComponent<Renderer>().sharedMaterial = material;
         if (label == null)
-            return;
+            return block;
         var target = new SerializedObject(block.AddComponent<PrototypeInteraction>());
         target.FindProperty("label").stringValue = label;
         target.ApplyModifiedPropertiesWithoutUndo();
+        return block;
     }
 }

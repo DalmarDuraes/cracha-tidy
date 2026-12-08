@@ -2,15 +2,17 @@ using System;
 
 namespace CrachaTidy
 {
-    public enum BadgeKind { Employee, Player, Ceo }
+    public enum BadgeKind { Employee, Player, Ceo, MuseumArtifact }
 
     [Serializable]
     public struct BadgeIdentity
     {
         public int badgeId;
         public int containerId;
+        public int placementOrder;
         public int titleId;
         public int portraitId;
+        public string portraitKey;
         public BadgeKind kind;
         public string fullName;
         public string jobTitle;

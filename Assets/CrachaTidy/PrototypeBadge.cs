@@ -10,6 +10,30 @@ public sealed class PrototypeBadge : MonoBehaviour
     [SerializeField] private Sprite portrait;
     public BadgeIdentity Identity => identity;
     public Sprite Portrait => portrait;
+    private Sprite generatedPortrait;
+    private int generatedRecipe;
+    private Material brassMaterial;
+    private bool roomHidden;
+    private bool detailed = true;
+    public bool ForceDetail { get; set; }
+
+    public void SetDetail(bool enabled)
+    {
+        if (detailed == enabled)
+            return;
+        detailed = enabled;
+        UpdateFaceVisibility();
+    }
+
+    public void SetRoomRendering(bool hidden)
+    {
+        if (roomHidden == hidden)
+            return;
+        roomHidden = hidden;
+        foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+            renderer.forceRenderingOff = hidden;
+        UpdateFaceVisibility();
+    }
 
     public void Configure(BadgeIdentity value)
     {
@@ -17,6 +41,7 @@ public sealed class PrototypeBadge : MonoBehaviour
         if (transform.Find("Printed face") is RectTransform existing)
         {
             ApplyFaceLayout(existing);
+            UpdateFaceVisibility();
             return;
         }
         var face = new GameObject("Printed face", typeof(RectTransform), typeof(Canvas));
@@ -39,6 +64,7 @@ public sealed class PrototypeBadge : MonoBehaviour
             image.raycastTarget = false;
         }
         ApplyFaceLayout(rect);
+        UpdateFaceVisibility();
 
         void Print(string value, int fontSize, FontStyles style, bool onStripe = false)
         {
@@ -59,6 +85,95 @@ public sealed class PrototypeBadge : MonoBehaviour
             text.raycastTarget = false;
         }
 
+    }
+
+    private void RefreshIdentity(RectTransform face)
+    {
+        var labels = face.GetComponentsInChildren<TextMeshProUGUI>(true);
+        if (labels.Length == 3)
+        {
+            labels[1].text = identity.fullName;
+            labels[2].text = identity.jobTitle;
+        }
+        if (!Application.isPlaying || !detailed || roomHidden || identity.portraitId < 1 ||
+            face.Find("Portrait") is not RectTransform photo)
+            return;
+        if (generatedRecipe != identity.portraitId)
+        {
+            ReleasePortrait();
+            generatedPortrait = BadgePortraitCache.Acquire(identity.portraitId);
+            generatedRecipe = identity.portraitId;
+        }
+        photo.GetComponent<Image>().sprite = generatedPortrait;
+    }
+
+    private void OnDestroy()
+    {
+        ReleasePortrait();
+        if (brassMaterial != null)
+            Destroy(brassMaterial);
+    }
+
+    public void AddBrassFrame()
+    {
+        if (brassMaterial != null)
+            return;
+        Shader shader = Shader.Find("Universal Render Pipeline/Simple Lit");
+        if (shader == null)
+            return;
+        brassMaterial = new Material(shader) { color = new Color32(200, 146, 59, 255) };
+        Strip(-.026f);
+        Strip(.026f);
+
+        void Strip(float x)
+        {
+            var edge = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            edge.name = "Brass frame";
+            edge.transform.SetParent(transform, false);
+            edge.transform.localPosition = new(x, 0, -.0016f);
+            edge.transform.localScale = new(.002f, .082f, .001f);
+            edge.GetComponent<Renderer>().sharedMaterial = brassMaterial;
+            var collider = edge.GetComponent<Collider>();
+            collider.enabled = false;
+            Destroy(collider);
+        }
+    }
+
+    private void ReleasePortrait()
+    {
+        if (generatedPortrait == null)
+            return;
+        BadgePortraitCache.Release(generatedRecipe);
+        generatedPortrait = null;
+        generatedRecipe = 0;
+    }
+
+    private void UpdateFaceVisibility()
+    {
+        if (transform.Find("Printed face") is not RectTransform face)
+            return;
+        bool show = detailed && !roomHidden;
+        face.gameObject.SetActive(show);
+        if (show)
+            RefreshIdentity(face);
+        else
+            ReleasePortrait();
+    }
+
+    public void ResetForPool()
+    {
+        SetRoomRendering(false);
+        ForceDetail = false;
+        SetDetail(false);
+        if (brassMaterial != null)
+        {
+            foreach (Transform child in transform)
+                if (child.name == "Brass frame")
+                    Destroy(child.gameObject);
+            Destroy(brassMaterial);
+            brassMaterial = null;
+        }
+        GetComponent<Collider>().enabled = true;
     }
 
     public bool RefreshCompanyLogo()
