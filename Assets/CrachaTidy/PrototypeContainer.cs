@@ -5,12 +5,14 @@ using UnityEngine;
 public sealed class PrototypeContainer : MonoBehaviour
 {
     public const int MaxStack = 12;
+    public const float CardThickness = .0026f;
 
     [SerializeField] private int containerId;
     [SerializeField] private string displayName;
     [SerializeField] private Transform drawerFront;
     [SerializeField] private Transform revealTray;
     [SerializeField] private Transform stackVisual;
+    [SerializeField] private DrawerStackArt stackArt;
 
     private PrototypeArchive archive;
     private List<int> contents;
@@ -18,6 +20,7 @@ public sealed class PrototypeContainer : MonoBehaviour
     private int next;
     private bool open;
     private Vector3 closedPosition;
+    private MeshFilter stackMesh;
 
     public int ContainerId => containerId;
     public int Unrevealed => contents == null ? 0 : contents.Count - next;
@@ -30,6 +33,8 @@ public sealed class PrototypeContainer : MonoBehaviour
         archive = owner;
         contents = new List<int>(ids);
         closedPosition = drawerFront.position;
+        if (stackVisual != null)
+            stackMesh = stackVisual.GetComponent<MeshFilter>();
         revealTray.gameObject.SetActive(false);
     }
 
@@ -83,13 +88,22 @@ public sealed class PrototypeContainer : MonoBehaviour
     private void PositionStack()
     {
         Vector3 surface = revealTray.position + Vector3.up * .012f;
-        float height = Unrevealed * .0026f;
+        float height = Unrevealed * CardThickness;
         if (stackVisual != null)
         {
             stackVisual.gameObject.SetActive(height > 0f);
-            stackVisual.position = surface + Vector3.up * (height * .5f);
-            stackVisual.localScale = new(.054f / revealTray.lossyScale.x, height / revealTray.lossyScale.y,
-                .086f / revealTray.lossyScale.z);
+            Vector3 trayScale = revealTray.lossyScale;
+            if (stackArt != null && stackMesh != null)
+            {
+                stackMesh.sharedMesh = stackArt.ForCount(Unrevealed);
+                stackVisual.position = surface;
+                stackVisual.localScale = new(1f / trayScale.x, 1f / trayScale.y, 1f / trayScale.z);
+            }
+            else
+            {
+                stackVisual.position = surface + Vector3.up * (height * .5f);
+                stackVisual.localScale = new(.054f / trayScale.x, height / trayScale.y, .086f / trayScale.z);
+            }
         }
         if (top == null)
             return;

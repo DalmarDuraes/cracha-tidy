@@ -76,6 +76,7 @@ public static partial class PrototypeRoomBuilder
             changed |= BuildPhaseFiveSearch(wall, teal, shader);
             changed |= BuildPhaseFiveRooms(floor, wall, wood, teal, amber, shader);
             changed |= BuildPhaseFiveRendering(wood, teal, shader);
+            changed |= BuildVisibleStackArt(shader);
             foreach (var badge in Object.FindObjectsByType<PrototypeBadge>(FindObjectsSortMode.None))
                 changed |= badge.RefreshCompanyLogo();
             if (changed)
@@ -106,6 +107,7 @@ public static partial class PrototypeRoomBuilder
         BuildPhaseFiveSearch(wall, teal, shader);
         BuildPhaseFiveRooms(floor, wall, wood, teal, amber, shader);
         BuildPhaseFiveRendering(wood, teal, shader);
+        BuildVisibleStackArt(shader);
 
         var sun = new GameObject("Prototype Light").AddComponent<Light>();
         sun.type = LightType.Directional;
