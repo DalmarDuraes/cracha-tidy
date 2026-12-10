@@ -70,7 +70,7 @@ The prototype’s name button draws from U.S., Canadian (including French Canadi
 Implement this before Phase 5 so the new pile search uses the final pickup, inspection, and drop controls. This replaces the prototype’s separate tray and stow behavior.
 
 - [x] **4.5.1 Carry up to three physical badges.** **E** picks up an eligible world card into the hand. A fourth stays where it is. The active card sits in front of the two fanned cards. The hand replaces the tray and hidden pocket.
-- [x] **4.5.2 Cycle, focus, and drop.** **R** or scroll down cycles forward, and scroll up cycles backward. **F** centers the active card while walking and looking remain enabled. **Q** drops the active card onto a reachable surface or stacks it on top of another flat badge. Stacked badges are picked up from the top first.
+- [x] **4.5.2 Cycle, focus, and drop.** **R** or scroll down cycles forward, and scroll up cycles backward. Hold **F** to center the active card while walking and looking remain enabled. Release **F** to lower it. **Q** drops the active card onto a reachable surface or stacks it on top of another flat badge. Stacked badges are picked up from the top first.
 - **Stacking playtest:** Manual Editor verification is pending. Stack two cards on a third with **Q**, then use **E** to lift one at a time. Check desk cards, an open drawer, and an open box.
 - [x] **4.5.3 Show which cards can be used.** The active card gets a **yellow outline**. A reachable world badge gets a **bluish outline** and a pickup prompt when there is a free slot. The effect uses one reusable outline per role and the same aimed hit as pickup.
 - [x] **4.5.4 Update readers and the museum.** Each press of **E** at the ordinary reader returns only the active ordinary badge. The other cards stay in hand and the next card becomes active. With a special badge active, the reader points to the appropriate destination. The exit, executive reader, and museum desk use the active badge.
@@ -130,6 +130,8 @@ The 500-card scene contains **410 badges in eight pile patches, 84 in seven draw
 
 Do this pass after the Phase 5 performance baseline and before Phase 6 polish. In Phase 5, establish the renderer inputs above and the interaction rules. The visible-stack pass changes the presentation of existing cards and piles while using the same roster, placements, and reveal order.
 
+- [x] **World zoom.** Hold **Z** to narrow the first-person view and read exposed badges in drawers or piles before picking them up. Release **Z** to restore the normal view. Holding **F** with a badge in hand takes priority.
+- [ ] **Playtest zoom and inspection.** Compilation passed in Edit Mode. Check the readability of exposed drawer and pile badges while holding **Z**, release both keys to check that normal view returns, and check cycling, dropping, and movement while holding **F**.
 - [x] **Drawer stacks:** One prebuilt layered mesh per remaining count shows thin card edges and small fixed offsets. The real top badge stays pickable. Its height drops by one card thickness per pickup, and a closed drawer hides the stack.
 - [x] **Pile surfaces:** Each mound has one seeded combined mesh of angled badge shapes with lanyard slots. Decorative cards share the atlas and have no colliders or readable identities.
 - [x] **Distance detail:** Distant mounds use the opaque, mipmapped card-edge atlas. As the player gets closer, the pile adds its combined surface cards. Real exposed cards retain their existing readable faces.

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using StarterAssets;
+using Unity.Cinemachine;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -8,8 +9,12 @@ public sealed class PrototypePlayer : MonoBehaviour
 {
     public const int HandCapacity = 3;
     public const float BadgeReach = 2.3f;
+    private const float WorldZoomFieldOfView = 25f;
 
     [SerializeField] private Camera view;
+    private CinemachineCamera followCamera;
+    private float unzoomedFieldOfView;
+    private bool zooming;
     private FirstPersonController locomotion;
     private StarterAssetsInputs inputs;
     private PrototypeArchive archive;
@@ -30,6 +35,7 @@ public sealed class PrototypePlayer : MonoBehaviour
     private void Awake()
     {
         locomotion = GetComponent<FirstPersonController>();
+        followCamera = FindFirstObjectByType<CinemachineCamera>();
         inputs = GetComponent<StarterAssetsInputs>();
         archive = FindFirstObjectByType<PrototypeArchive>();
         grip = new GameObject("Badge grip").transform;
@@ -55,7 +61,10 @@ public sealed class PrototypePlayer : MonoBehaviour
         var keyboard = Keyboard.current;
         var mouse = Mouse.current;
         if (keyboard == null || mouse == null)
+        {
+            ClearViewControls();
             return;
+        }
 
         if (onboarding != null && onboarding.Open)
         {
@@ -73,23 +82,22 @@ public sealed class PrototypePlayer : MonoBehaviour
 
         if (keyboard.escapeKey.wasPressedThisFrame)
         {
-            if (inspecting)
-                SetInspection(false);
-            else
-                SetCursor(false);
+            SetCursor(false);
             return;
         }
 
         if (Cursor.lockState != CursorLockMode.Locked)
         {
+            ClearViewControls();
             ClearPickupTarget();
             if (mouse.leftButton.wasPressedThisFrame)
                 SetCursor(true);
             return;
         }
 
-        if (keyboard.fKey.wasPressedThisFrame && Active != null)
-            SetInspection(!inspecting);
+        bool focusHeldBadge = keyboard.fKey.isPressed && Active != null;
+        SetWorldZoom(keyboard.zKey.isPressed && !focusHeldBadge);
+        SetInspection(focusHeldBadge);
         if (archive == null)
             return;
 
@@ -116,6 +124,7 @@ public sealed class PrototypePlayer : MonoBehaviour
         AimedBadge = hitTarget ? hit.collider.GetComponentInParent<PrototypeBadge>()?.TopOfDropStack : null;
         pickupTarget = hand.Count < HandCapacity ? AimedBadge : null;
         pickupOutline.ShowOn(pickupTarget);
+        SetInspection(keyboard.fKey.isPressed && Active != null);
     }
 
     internal void BeginPerformanceRoute()
@@ -328,8 +337,29 @@ public sealed class PrototypePlayer : MonoBehaviour
 
     private void SetInspection(bool focused)
     {
+        if (inspecting == focused)
+            return;
         inspecting = focused;
         ArrangeHand();
+    }
+
+    private void SetWorldZoom(bool enabled)
+    {
+        if (zooming == enabled)
+            return;
+        if (enabled)
+            unzoomedFieldOfView = followCamera != null ? followCamera.Lens.FieldOfView : view.fieldOfView;
+        zooming = enabled;
+        float fieldOfView = enabled ? Mathf.Min(unzoomedFieldOfView, WorldZoomFieldOfView) : unzoomedFieldOfView;
+        if (followCamera != null)
+            followCamera.Lens.FieldOfView = fieldOfView;
+        view.fieldOfView = fieldOfView;
+    }
+
+    private void ClearViewControls()
+    {
+        SetInspection(false);
+        SetWorldZoom(false);
     }
 
     private void ArrangeHand()
@@ -355,7 +385,10 @@ public sealed class PrototypePlayer : MonoBehaviour
     {
         Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
         if (!locked)
+        {
+            ClearViewControls();
             ClearPickupTarget();
+        }
         if (inputs != null)
             inputs.cursorLocked = locked;
         SetMovement(locked);
@@ -374,8 +407,8 @@ public sealed class PrototypePlayer : MonoBehaviour
 
     private void OpenOnboarding(bool create)
     {
-        grip.gameObject.SetActive(false);
         SetCursor(false);
+        grip.gameObject.SetActive(false);
         onboarding.Show(create);
     }
 
@@ -389,6 +422,7 @@ public sealed class PrototypePlayer : MonoBehaviour
     private void OnDisable()
     {
         onboarding?.Close();
+        ClearViewControls();
         ClearPickupTarget();
         activeOutline?.ShowOn(null);
         Cursor.lockState = CursorLockMode.None;
@@ -421,11 +455,11 @@ public sealed class PrototypePlayer : MonoBehaviour
                 CloseOnboarding();
             return;
         }
-        string controls = inspecting ? "WASD Move   |   R / Wheel Cycle   |   Q Drop   |   F or Esc Lower"
+        string controls = inspecting ? "WASD Move   |   R / Wheel Cycle   |   Q Drop   |   Release F to lower"
             : Cursor.lockState == CursorLockMode.Locked
-            ? "E Pick up / Use   |   R / Wheel Cycle   |   Q Drop   |   F Inspect   |   Tab Reference"
+            ? "E Pick up / Use   |   R / Wheel Cycle   |   Q Drop   |   Hold F Inspect   |   Hold Z Zoom   |   Tab Reference"
             : "Click to capture the mouse";
-        GUI.Label(new Rect(16, 14, 620, 24), controls);
+        GUI.Label(new Rect(16, 14, Screen.width - 32, 24), controls);
         if (archive != null)
         {
             string selection = Active != null ? $"   |   Active: {Active.Identity.fullName}" : "";
