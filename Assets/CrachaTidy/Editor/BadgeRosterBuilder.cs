@@ -8,8 +8,8 @@ using UnityEngine;
 public static class BadgeRosterBuilder
 {
     private const string RosterPath = "Assets/CrachaTidy/Resources/Prototype Badge Roster.json";
-    private static readonly string[] Given = { "Rita", "Marta", "Nina", "Sara", "Clara", "Eva", "Lia", "Íris", "Joana", "Inês",
-        "André", "Bruno", "Caio", "Davi", "Hugo", "Ivo", "Leo", "Nuno", "Otávio", "Rui" };
+    private static readonly string[] Given = { "Rita", "Marta", "Nina", "Sara", "Clara", "Eva", "Lia", "Iris", "Joana", "Ines",
+        "Andre", "Bruno", "Caio", "Davi", "Hugo", "Ivo", "Leo", "Nuno", "Otavio", "Rui" };
     private static readonly string[] Family = { "Azevedo", "Barros", "Campos", "Duarte", "Esteves", "Faria", "Gomes", "Henriques",
         "Lima", "Matos", "Nunes", "Pires", "Reis", "Santos", "Teixeira", "Vieira", "Alves", "Castro", "Freitas", "Lopes", "Machado",
         "Neves", "Ramos", "Soares", "Tavares" };
@@ -59,7 +59,7 @@ public static class BadgeRosterBuilder
             for (int i = 0; i < location.Count; i++)
                 data.badges[location[i] - 1].placementOrder = i;
 
-        string[] reserveNames = { "Ana Varela", "Renata Peixoto", "Sofia Brandão", "Teresa Moura", "Marcos Cunha",
+        string[] reserveNames = { "Ana Varela", "Renata Peixoto", "Sofia Brandao", "Teresa Moura", "Marcos Cunha",
             "Lucas Amaral", "Paulo Nogueira", "Daniel Correia" };
         for (int i = 0; i < data.reserves.Length; i++)
         {

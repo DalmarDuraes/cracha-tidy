@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using CrachaTidy;
 using UnityEditor;
@@ -16,15 +17,28 @@ public static class ProductionRosterBuilder
         ProductionNames.Validate();
         if (ProductionNames.Capacity <= ProductionRoster.Total + ProductionRoster.ReserveCount)
             throw new InvalidOperationException("The name pool cannot cover the roster and reserves.");
+        var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+        if (scene.path != "Assets/CrachaTidy/Prototype Room.unity" || scene.isDirty)
+            throw new InvalidOperationException("Save Prototype Room before baking its carton roster assignments.");
+        var cartons = scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<PackedBadgeCarton>(true))
+            .OrderBy(carton => carton.SourceId).ToArray();
+        var assignments = new Dictionary<int, int[]>();
+        foreach (var carton in cartons)
+        {
+            if (carton.SourceId is not (OfficeLayout.SpawnCartonId or OfficeLayout.SmallCartonId or
+                OfficeLayout.MediumCartonId or OfficeLayout.DeepCartonId) || !assignments.TryAdd(carton.SourceId, null))
+                throw new InvalidOperationException($"Invalid or duplicate carton source {carton.SourceId}: {carton.name}.");
+        }
 
         Directory.CreateDirectory(DirectoryPath);
-        BakeTier(10000, "Office Badge Roster 10000");
-        BakeTier(100000, "Office Badge Roster 100000");
-        BakeTier(ProductionRoster.Total, "Office Badge Roster");
+        BakeTier(10000, "Office Badge Roster 10000", cartons, assignments);
+        BakeTier(100000, "Office Badge Roster 100000", cartons, assignments);
+        BakeTier(ProductionRoster.Total, "Office Badge Roster", cartons, assignments);
         AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
     }
 
-    private static void BakeTier(int total, string filename)
+    private static void BakeTier(int total, string filename, PackedBadgeCarton[] cartons, Dictionary<int, int[]> assignments)
     {
         var slots = new List<int>[ProductionRoster.LocationCount];
         var packed = new int[total];
@@ -42,6 +56,29 @@ public static class ProductionRosterBuilder
 
         PlaceSpecial(BadgeRoster.PlayerPileId, PrototypeArchive.PlayerBadgeId, 5);
         PlaceSpecial(BadgeRoster.CeoPileId, BadgeRoster.CeoId, 6);
+        int[] intakeDonors = { 100, 101, 110, 111 };
+        int[] archiveDonors = { 120, 130, 110, 111 };
+        foreach (var carton in cartons)
+        {
+            int[] donors = carton.SourceId == OfficeLayout.DeepCartonId ? archiveDonors : intakeDonors;
+            int[] selected = assignments[carton.SourceId];
+            if (selected == null)
+            {
+                selected = slots[donors[0]].Concat(slots[donors[1]]).OrderBy(id => id)
+                    .Concat(slots[donors[2]].Concat(slots[donors[3]]).OrderBy(id => id))
+                    .Take(carton.Capacity).ToArray();
+                if (selected.Length != carton.Capacity)
+                    throw new InvalidOperationException($"Donor piles cannot fill {carton.name} with {carton.Capacity} badges.");
+                assignments[carton.SourceId] = selected;
+            }
+            var transferred = new HashSet<int>(selected);
+            int removed = 0;
+            foreach (int donor in donors)
+                removed += slots[donor].RemoveAll(transferred.Contains);
+            if (removed != selected.Length)
+                throw new InvalidOperationException($"Unable to transfer each badge in carton {carton.SourceId} exactly once.");
+            slots[carton.SourceId].AddRange(selected);
+        }
         for (int source = 0; source < slots.Length; source++)
         {
             var ids = slots[source];

@@ -95,6 +95,13 @@ public sealed class PrototypePile : MonoBehaviour
         RefreshBoxStock();
     }
 
+    internal void AppendSweepTops(List<PrototypeBadge> badges)
+    {
+        foreach (var top in exposed)
+            if (top != null)
+                badges.Add(top.TopOfDropStack);
+    }
+
     private void LateUpdate()
     {
         if (!IsOpenBox || contents == null)

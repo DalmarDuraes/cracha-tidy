@@ -3,6 +3,11 @@ namespace CrachaTidy
     public static class OfficeLayout
     {
         public const int TableId = 2;
+        public const int SpawnCartonId = 3;
+        public const int SpawnCartonCapacity = 512;
+        public const int SmallCartonId = 145;
+        public const int MediumCartonId = 146;
+        public const int DeepCartonId = 147;
         private static readonly int[] DrawerIds = { 1, 10, 11, 20, 21, 30, 31, 40, 41, 42, 43, 44 };
         public static int CandidateDrawer(int badgeId) => DrawerIds[badgeId % DrawerIds.Length];
 
@@ -30,9 +35,9 @@ namespace CrachaTidy
         {
             return location switch
             {
-                TableId or 1 or 100 or 101 => 0,
+                TableId or SpawnCartonId or SmallCartonId or MediumCartonId or 1 or 100 or 101 => 0,
                 10 or 11 or 110 or 111 => 1,
-                20 or 21 or 120 or 121 => 2,
+                DeepCartonId or 20 or 21 or 120 or 121 => 2,
                 30 or 31 or 130 or 131 => 3,
                 >= 40 and <= 44 => 4 + location - 40,
                 >= 140 and <= 144 => 4 + location - 140,

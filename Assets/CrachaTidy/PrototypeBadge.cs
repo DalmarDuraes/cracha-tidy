@@ -10,6 +10,25 @@ public sealed class PrototypeBadge : MonoBehaviour
     [SerializeField] private Sprite portrait;
     public BadgeIdentity Identity => identity;
     public Sprite Portrait => portrait;
+    public string Department => identity.kind switch
+    {
+        BadgeKind.Ceo => "Executive",
+        BadgeKind.Player => "Badge Records",
+        BadgeKind.MuseumArtifact => "Office Museum",
+        _ => identity.titleId switch
+        {
+            1 or 21 or 23 => "Records",
+            2 or 19 or 24 => "Facilities",
+            3 or 9 or 20 => "Finance",
+            4 or 12 => "IT",
+            5 or 10 or 11 or 13 => "Operations",
+            6 or 22 => "Client Services",
+            8 => "Design",
+            14 or 15 or 17 => "Security and Compliance",
+            16 => "Training",
+            _ => "Office Administration"
+        }
+    };
     private Sprite generatedPortrait;
     private int generatedRecipe;
     private Material brassMaterial;
@@ -120,6 +139,7 @@ public sealed class PrototypeBadge : MonoBehaviour
         var labels = face.GetComponentsInChildren<TextMeshProUGUI>(true);
         if (labels.Length == 3)
         {
+            labels[0].text = $"PRISMA\nOFFICE SYSTEMS\n{Department}";
             labels[1].text = identity.fullName;
             labels[2].text = identity.jobTitle;
         }

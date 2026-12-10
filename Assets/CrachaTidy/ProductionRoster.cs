@@ -15,7 +15,7 @@ namespace CrachaTidy
         internal const int Format = 1;
         internal const int Total = 1000000;
         internal const int ReserveCount = 1024;
-        internal const int LocationCount = 145;
+        internal const int LocationCount = 148;
         internal const int HeaderBytes = 12;
         internal const int RecordBytes = 12;
         internal const int OrderMask = (1 << 17) - 1;
@@ -39,6 +39,7 @@ namespace CrachaTidy
 
         private readonly byte[] bytes;
         private readonly int indexOffset;
+        private readonly int locationCount;
         private string ceoPortraitKey;
 
         public int Count { get; }
@@ -52,7 +53,9 @@ namespace CrachaTidy
             if (Count < BadgeRoster.CeoId || Count > Total)
                 throw new InvalidOperationException("The baked roster has an invalid count.");
             indexOffset = HeaderBytes + Count * RecordBytes;
-            if (bytes.Length != indexOffset + (LocationCount + 1 + Count) * sizeof(int))
+            int indexBytes = bytes.Length - indexOffset - Count * sizeof(int);
+            locationCount = indexBytes / sizeof(int) - 1;
+            if (indexBytes % sizeof(int) != 0 || (locationCount != 145 && locationCount != LocationCount))
                 throw new InvalidOperationException("The baked roster is incomplete.");
         }
 
@@ -77,11 +80,11 @@ namespace CrachaTidy
 
         public IReadOnlyList<int> CardsAt(int location)
         {
-            if (location < 0 || location >= LocationCount)
+            if (location < 0 || location >= locationCount)
                 return Array.Empty<int>();
             int first = Read(indexOffset + location * sizeof(int));
             int end = Read(indexOffset + (location + 1) * sizeof(int));
-            return new Slice(this, indexOffset + (LocationCount + 1 + first) * sizeof(int), end - first);
+            return new Slice(this, indexOffset + (locationCount + 1 + first) * sizeof(int), end - first);
         }
 
         public int MatchName(string name)

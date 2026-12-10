@@ -15,11 +15,27 @@ public sealed class PrototypeArchive : MonoBehaviour
     [SerializeField] private PrototypeBadge[] startingBadges;
     [SerializeField] private Transform museumDoor;
     [SerializeField] private PrototypeMuseum museum;
+    [Header("Skill tree")]
+    [SerializeField, Min(0)] private int largerHandCost = 5;
+    [SerializeField, Min(0)] private int largerHandCostIncrease = 5;
+    [SerializeField, Range(1, 7)] private int largerHandRankLimit = 7;
+    [SerializeField, Min(0)] private int deskSweeperCost = 15;
+    [SerializeField, Min(0)] private int deskSweeperCostIncrease = 5;
+    [SerializeField, Range(1, 10)] private int deskSweeperRankLimit = 10;
+    [SerializeField, Min(0)] private int batchScanCost = 5;
+    [SerializeField, Min(0)] private int cartonAutoFeederCost = 25;
+    [Header("Carton feeder")]
+    [SerializeField] private Vector3 feederPosition = new(10.45f, 0f, -3.15f);
+    [SerializeField] private Vector3 feederDockOffset = new(0f, 0f, .8f);
+    [SerializeField, Min(.1f)] private float feederDockReach = .45f;
+    [SerializeField, Min(.1f)] private float feederScanInterval = 1f;
 
     private readonly Dictionary<int, PrototypeContainer> containers = new();
     private readonly Dictionary<int, PrototypePile> piles = new();
+    private readonly Dictionary<int, PackedBadgeCarton> cartons = new();
     private BitArray returned;
     private int credits;
+    private readonly Dictionary<BadgeSkill, int> skillRanks = new();
     private PrototypeRoomVisibility roomVisibility;
     private readonly Stack<PrototypeBadge> spareCards = new(32);
     public BadgeRoster Roster { get; private set; }
@@ -29,6 +45,47 @@ public sealed class PrototypeArchive : MonoBehaviour
     public bool MuseumOpen { get; private set; }
     public bool BrassUnlocked => museum != null && museum.Solved;
     public int Credits => credits;
+    public int LifetimeReturns { get; private set; }
+
+    public int SkillRank(BadgeSkill skill) => skillRanks.TryGetValue(skill, out int rank) ? rank : 0;
+
+    public int MaxSkillRank(BadgeSkill skill) => skill switch
+    {
+        BadgeSkill.LargerHand => largerHandRankLimit,
+        BadgeSkill.DeskSweeper => deskSweeperRankLimit,
+        _ => 1
+    };
+
+    public bool HasSkill(BadgeSkill skill) => SkillRank(skill) > 0;
+
+    public int SkillCost(BadgeSkill skill) => skill switch
+    {
+        BadgeSkill.LargerHand => largerHandCost + SkillRank(skill) * largerHandCostIncrease,
+        BadgeSkill.DeskSweeper => deskSweeperCost + SkillRank(skill) * deskSweeperCostIncrease,
+        BadgeSkill.BatchScan => batchScanCost,
+        BadgeSkill.CartonAutoFeeder => cartonAutoFeederCost,
+        _ => throw new System.ArgumentOutOfRangeException(nameof(skill))
+    };
+
+    public string SkillRejection(BadgeSkill skill)
+    {
+        if (SkillRank(skill) >= MaxSkillRank(skill))
+            return MaxSkillRank(skill) > 1 ? "Max rank" : "Unlocked";
+        if (skill == BadgeSkill.DeskSweeper && !HasSkill(BadgeSkill.LargerHand))
+            return "Requires Larger Hand";
+        if (skill == BadgeSkill.CartonAutoFeeder && !HasSkill(BadgeSkill.BatchScan))
+            return "Requires Batch Scan";
+        return credits < SkillCost(skill) ? "Insufficient credits" : null;
+    }
+
+    public bool TryUnlockSkill(BadgeSkill skill)
+    {
+        if (SkillRejection(skill) != null)
+            return false;
+        credits -= SkillCost(skill);
+        skillRanks[skill] = SkillRank(skill) + 1;
+        return true;
+    }
     public int Unrevealed
     {
         get
@@ -38,6 +95,8 @@ public sealed class PrototypeArchive : MonoBehaviour
                 total += container.Unrevealed;
             foreach (PrototypePile pile in piles.Values)
                 total += pile.Unrevealed;
+            foreach (PackedBadgeCarton carton in cartons.Values)
+                total += carton.Unrevealed;
             return total;
         }
     }
@@ -57,8 +116,37 @@ public sealed class PrototypeArchive : MonoBehaviour
             entry.Value.Initialize(this, Roster.CardsAt(entry.Key));
         foreach (var entry in piles)
             entry.Value.Initialize(this, Roster.CardsAt(entry.Key));
+        Transform viewer = Camera.main != null ? Camera.main.transform : FindFirstObjectByType<PrototypePlayer>()?.transform;
+        foreach (var carton in FindObjectsByType<PackedBadgeCarton>(FindObjectsSortMode.None))
+        {
+            if (containers.ContainsKey(carton.SourceId) || piles.ContainsKey(carton.SourceId) ||
+                !cartons.TryAdd(carton.SourceId, carton))
+            {
+                Debug.LogError($"Duplicate roster source ID {carton.SourceId} on {carton.name}.", carton);
+                continue;
+            }
+            carton.Initialize(this, Roster.CardsAt(carton.SourceId), viewer);
+        }
         if (museum != null)
             museum.Initialize(this);
+        if (cartons.Count > 0)
+            CartonAutoFeeder.Create(this, feederPosition, feederDockOffset, feederDockReach, feederScanInterval);
+    }
+
+    internal PackedBadgeCarton FindFeederCarton(Vector3 dock, float reach)
+    {
+        PackedBadgeCarton nearest = null;
+        float best = reach * reach;
+        foreach (var carton in cartons.Values)
+        {
+            Vector3 offset = carton.transform.position - dock;
+            float distance = offset.sqrMagnitude;
+            if (carton.IsShelved || carton.IsCarried || Mathf.Abs(offset.y) > .08f || distance >= best)
+                continue;
+            nearest = carton;
+            best = distance;
+        }
+        return nearest;
     }
 
     public void ApplyRoster()
@@ -77,6 +165,8 @@ public sealed class PrototypeArchive : MonoBehaviour
             container.Take(badge);
         else if (piles.TryGetValue(badge.Identity.containerId, out var pile))
             pile.Take(badge);
+        else if (cartons.TryGetValue(badge.Identity.containerId, out var carton))
+            carton.Take(badge);
     }
 
     public PrototypeBadge SpawnBadge(int id, Transform parent, Vector3 position)
@@ -152,13 +242,16 @@ public sealed class PrototypeArchive : MonoBehaviour
         };
     }
 
-    public bool ReturnEmployeeBadge(PrototypeBadge badge)
+    public bool ReturnEmployeeBadge(PrototypeBadge badge) => ReturnEmployeeBadge(badge.Identity);
+
+    internal bool ReturnEmployeeBadge(BadgeIdentity identity)
     {
-        int id = badge.Identity.badgeId;
-        if (badge.Identity.kind != BadgeKind.Employee || id < 1 || id >= returned.Length || returned[id])
+        int id = identity.badgeId;
+        if (identity.kind != BadgeKind.Employee || id < 1 || id >= returned.Length || returned[id])
             return false;
         returned[id] = true;
         credits++;
+        LifetimeReturns++;
         return true;
     }
 

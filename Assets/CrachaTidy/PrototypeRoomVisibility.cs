@@ -24,10 +24,8 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
     [SerializeField] private Doorway[] doorways;
 
     private readonly List<PrototypeBadge> dynamicCards = new();
-    private const int DetailBudget = 16;
-    private const float DetailReach = 5f;
-    private readonly PrototypeBadge[] detailedCards = new PrototypeBadge[DetailBudget];
-    private readonly float[] detailDistance = new float[DetailBudget];
+    [SerializeField, Min(0f), Tooltip("Distance in meters at which visible badges show their printed faces.")]
+    private float detailReach = 5f;
     private List<Renderer>[] roomRenderers;
     private PrototypeArchive archive;
     private PrototypePlayer player;
@@ -52,6 +50,7 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
         foreach (var renderer in FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
             if (renderer.GetComponentInParent<PrototypeBadge>() != null ||
+                renderer.GetComponentInParent<PackedBadgeCarton>() != null ||
                 (view != null && renderer.transform.IsChildOf(view.transform)))
                 continue;
             // Walls and floors stay resident so a visible doorway never looks out into an unloaded void.
@@ -77,6 +76,12 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
     }
 
     public bool IsRoomVisible(int id) => id >= 0 && (visible & (1 << id)) != 0;
+
+    public bool IsPositionVisible(Vector3 point)
+    {
+        int room = RoomAt(point);
+        return room < 0 || IsRoomVisible(room);
+    }
 
     private void LateUpdate()
     {
@@ -122,10 +127,8 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
             lastVisible = visible;
         }
 
-        Array.Clear(detailedCards, 0, detailedCards.Length);
-        Array.Fill(detailDistance, float.PositiveInfinity);
         PrototypeBadge aimedBadge = player != null ? player.AimedBadge : null;
-        int pinned = 0;
+        DetailedCardCount = 0;
         for (int i = dynamicCards.Count - 1; i >= 0; i--)
         {
             PrototypeBadge badge = dynamicCards[i];
@@ -140,53 +143,21 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
             bool carried = badge.transform.IsChildOf(view.transform);
             bool hidden = id >= 0 && !IsRoomVisible(id) && !carried;
             badge.SetRoomRendering(hidden);
-            if (carried && badge.ForceDetail)
-            {
-                pinned++;
-                continue;
-            }
-            if (carried || hidden)
-                continue;
-            float distance = -1f;
-            if (badge != aimedBadge)
-            {
-                Vector3 delta = badge.transform.position - view.transform.position;
-                distance = delta.sqrMagnitude;
-                if (distance > DetailReach * DetailReach)
-                    continue;
-                Vector3 screen = view.WorldToViewportPoint(badge.transform.position);
-                if (screen.z < view.nearClipPlane || screen.x < 0f || screen.x > 1f ||
-                    screen.y < 0f || screen.y > 1f)
-                    continue;
-            }
-            for (int rank = 0; rank < detailedCards.Length; rank++)
-            {
-                if (distance >= detailDistance[rank])
-                    continue;
-                for (int move = detailedCards.Length - 1; move > rank; move--)
-                {
-                    detailedCards[move] = detailedCards[move - 1];
-                    detailDistance[move] = detailDistance[move - 1];
-                }
-                detailedCards[rank] = badge;
-                detailDistance[rank] = distance;
-                break;
-            }
-        }
-
-        int available = Mathf.Max(0, detailedCards.Length - pinned);
-        DetailedCardCount = pinned;
-        foreach (PrototypeBadge badge in dynamicCards)
-        {
-            if (!badge.gameObject.activeInHierarchy)
-                continue;
-            bool detail = badge.ForceDetail;
-            for (int i = 0; !detail && i < available; i++)
-                detail = badge == detailedCards[i];
-            if (detail && !badge.ForceDetail)
+            bool detail = !hidden && (badge.ForceDetail || (!carried &&
+                (badge == aimedBadge || IsFaceInView(badge.transform.position))));
+            if (detail)
                 DetailedCardCount++;
             badge.SetDetail(detail);
         }
+    }
+
+    private bool IsFaceInView(Vector3 position)
+    {
+        if ((position - view.transform.position).sqrMagnitude > detailReach * detailReach)
+            return false;
+        Vector3 screen = view.WorldToViewportPoint(position);
+        return screen.z >= view.nearClipPlane && screen.x >= 0f && screen.x <= 1f &&
+            screen.y >= 0f && screen.y <= 1f;
     }
 
     private void Walk(int room, int visited, Rect aperture)

@@ -6,7 +6,7 @@
 
 Update this checklist as implementation progresses. Check a substep when it is complete, and check its completion criterion once verified. Record milestones, changes in scope, and blockers in the progress log.
 
-The [game design plan](Cracha%20Tidy%20-%20Game%20Design%20Plan.docx) describes the game. This checklist tracks implementation. Build power-ups and upgrades in Phase 7 and save/load in Phase 8.
+The [game design plan](Cracha%20Tidy%20-%20Game%20Design%20Plan.docx) describes the game. This checklist tracks implementation. Build packed cardboard badge boxes in Phase 7, the skill tree in Phase 8, and save/load in Phase 9.
 
 The [roster and save design](Roster%20and%20Save%20Design.md) records the portrait capacity, collision behavior, regional name targets, and compact save format.
 
@@ -71,6 +71,7 @@ Implement this before Phase 5 so the new pile search uses the final pickup, insp
 
 - [x] **4.5.1 Carry up to three physical badges.** **E** picks up an eligible world card into the hand. A fourth stays where it is. The active card sits in front of the two fanned cards. The hand replaces the tray and hidden pocket.
 - [x] **4.5.2 Cycle, focus, and drop.** **R** or scroll down cycles forward, and scroll up cycles backward. Hold **F** to center the active card while walking and looking remain enabled. Release **F** to lower it. **Q** drops the active card onto a reachable surface or stacks it on top of another flat badge. Stacked badges are picked up from the top first.
+- [ ] **Playtest aimed drops.** Check that **Q** places the badge at the crosshair on a floor or desk, aligns it to the player's horizontal facing angle, keeps it in hand near an edge or wall, and still stacks it on another badge. When the crosshair has no target in reach, check that **Q** drops the badge on the clear floor just ahead. Check that returning a badge to a drawer requires aiming at the stack area.
 - **Stacking playtest:** Manual Editor verification is pending. Stack two cards on a third with **Q**, then use **E** to lift one at a time. Check desk cards, an open drawer, and an open box.
 - [x] **4.5.3 Show which cards can be used.** The active card gets a **yellow outline**. A reachable world badge gets a **bluish outline** and a pickup prompt when there is a free slot. The effect uses one reusable outline per role and the same aimed hit as pickup.
 - [x] **4.5.4 Update readers and the museum.** Each press of **E** at the ordinary reader returns only the active ordinary badge. The other cards stay in hand and the next card becomes active. With a special badge active, the reader points to the appropriate destination. The exit, executive reader, and museum desk use the active badge.
@@ -104,7 +105,7 @@ The 500-card scene contains **410 badges in eight pile patches, 84 in seven draw
 
 - [x] **Build an open crate with two visual layers.** Intake Sorting Bay and Executive Staging have open crates. Each shows six real surface badges and draws the lower stock as one opaque mesh. The buried stock has no colliders or individual faces.
 - [x] **Reveal the next real card without a visible swap.** Each pickup promotes the next pooled badge into the same slot and orientation with a brief settling motion. The proxy stock slopes down as the box empties. Visual side-view and rapid-pickup checks remain open.
-- [x] **Keep presentation and identity in sync.** Proxy stock uses generic badge details, while a pickable card carries its real ID and can show its actual identity. Unity verified that no ID repeats while draining a box, and that its empty mesh stays empty. Save the order and reveal position in Phase 8.
+- [x] **Keep presentation and identity in sync.** Proxy stock uses generic badge details, while a pickable card carries its real ID and can show its actual identity. Unity verified that no ID repeats while draining a box, and that its empty mesh stays empty. Save reveal progress in Phase 9.
 - [ ] **Verify from the player's view.** Test slow and rapid pickup, side views, focus while walking, a full hand, leaving and returning to a partly cleared box, and collecting the final card. Inspect frame-by-frame for popping or overlaps. Profile multiple boxes by an open doorway against the Phase 5 draw-call and interaction budgets.
 
 ### Phase 5 culling choice
@@ -138,29 +139,96 @@ Do this pass after the Phase 5 performance baseline and before Phase 6 polish. I
 - [x] **Limit rendering work:** Mounds, decorative cards, and drawer stacks use one shared opaque material, with bulk shadows disabled. The pile and drawer representations use the existing room visibility, and the reveal code and roster are unchanged.
 - **Visible-stack verification:** Unity compiled and saved the scene assets in Edit Mode. Editor playtesting and the performance comparison are pending. Check drawer height and the final card, distant mound shimmer and detail transitions, pickup readability, and both open-box rooms.
 - [ ] **Compare before and after:** Profile the same doorway and fullest-pile routes against the Phase 5 baseline. Check that a drawer reads as a stack, a mound reads as hundreds of badges, and every exposed card is still selectable and legible. Review draw calls, frame time, memory, and shimmer during walking. Keep the richer representation only if it meets the agreed Phase 5 budgets.
+- [x] **Replace employee names with special characters before Phase 6.** Replace accented or punctuated name tokens in place. Verified all three baked roster tiers, 1,024 distinct production reserve names, and all 508 fallback names. Unity compiled in Edit Mode. In your next playtest, confirm that choosing a matching employee name still substitutes the reserve name on that badge.
 
 ## 6. Polish the baseline game
 
-- [ ] **6.1 Tune feedback.** Add pickup clicks, hand-stack shuffles, scan sounds, clear interaction prompts, and strong before/after cleanup feedback.
-- [ ] **6.2 Check usability.** Add controls and audio options. Check long names and titles on focused cards, make reader targets clear while the card is centered, and use department labels alongside color.
+- [x] **6.1 Tune feedback.** Added pickup, hand shuffle, and reader sounds, contextual interaction prompts, and a badge return receipt that shows the credit balance before and after the return.
+- [x] **6.2 Implement usability improvements.** Added an Esc options menu with look sensitivity, effects volume and mute, and a controls reference. A focused badge shows its full name, title, and department. Reader prompts remain visible while the badge is centered, and printed badge faces include department text.
+- **Phase 6 verification.** Unity compiled in Edit Mode with zero errors or warnings. During the full-route playtest, check the sound levels, options and resume, long names and titles, printed department labels, and reader prompts while holding F.
 - [ ] **6.3 Playtest the full route.** Check navigation, placement, readability, escape, and CEO discovery. Fix softlocks and calibrate the baseline search before pricing tools.
 - [ ] **Completion check.** A new player understands the objective, can read the cards, and can finish with baseline tools.
 
-## 7. Power-ups and upgrades
+## 7. Packed cardboard badge boxes
 
-- [ ] **7.1 Connect the shop to credits.** Track a spendable balance separately from the lifetime returned-badge count. Define prices and ownership rules. Build purchase feedback and prevent duplicate purchases or negative balances.
-- [ ] **7.2 Add handling upgrades.** Expand the physical hand stack’s capacity and implement the desk sweeper and auto feeder. Route bulk actions through the same unique-ID return and special-badge protection rules as manual reader use.
-- [ ] **7.3 Add search upgrades.** Implement the batch reader and archive terminal. Narrow clues from zone to cabinet to drawer. Tune prices and timing with a complete playthrough.
-- [ ] **Completion check.** Credits buy useful tools, the special badges survive every tool path, and clues always point at valid locations.
+Extend the [Phase 5.3a open-box prototype](#53a-open-badge-boxes) into an open cardboard carton filled with horizontal stacks in rows and columns. A player can pick from any exposed stack. Each stack reveals its own next badge when its top badge is taken.
 
-## 8. Save and load — final phase
+- [x] **7.1 Model and tune the carton.** Baked an open [Packed Badge Carton prefab](../Assets/CrachaTidy/Packed%20Carton/Packed%20Badge%20Carton.prefab) with folded flaps, five box colliders, and visual stock for **4 columns × 4 rows × 32 layers = 512 badges**. Designers can edit the prefab's Packed Badge Carton component, save the prefab, then run **Crachá Tidy → Bake Packed Badge Carton** to regenerate the shared meshes. Spacing is clamped to fit the badge footprint and top offsets.
+- [ ] **7.1 Editor check.** The 512-badge carton starts closed on the shelf just ahead and to the right of spawn in Prototype Room. After opening it on the floor, inspect all 16 top shapes from above and at a low angle, and check access to the full opening from standing height.
+- [x] **7.2 Bake badge IDs and positions.** The spawn carton uses roster source **3**. Moved 512 existing employee IDs from the two intake piles into that source in all three production tiers. Slots are ordered by row, then column, then depth from top to bottom. The grid and deterministic offsets supply each local transform, and the visible top shapes use the same positions. Verified identical carton assignments across tiers, exact-once ownership of every roster ID, and the original player and CEO placements. Runtime pickup and reachability playtesting remain with 7.4 and 7.6.
+- [x] **7.3 Render the stock with a shared mesh and atlas.** One dynamic mesh shows the remaining stack heights with the shared opaque badge atlas. At a distance the same mesh includes simplified top surfaces. Stock rebuilds when a badge is taken or the carton switches detail levels. It uses the existing room visibility pass.
+- [x] **7.4 Make each exposed top a real badge.** Each nonempty nearby column has one pooled top badge. A successful **E** pickup advances only its column. The next badge appears at its baked slot with a short, designer-tunable settling motion.
+- [x] **7.5 Preserve gameplay and prepare for saves.** Pickup uses the existing hand, outline, focus, and reader rules. A full hand leaves the column untouched. The carton keeps a stable roster source and each column's pickup depth between visits. A loose badge placed on top stays separate from the carton roster, and its supporting card stays active until the loose stack is removed.
+- [ ] **7.6 Verify and profile.** In the owner's Editor playtest, pick from different columns, alternate between fast and slow pickups, empty one column before its neighbors, take the last badge, and revisit a partly emptied carton. Check overhead, low-angle, and doorway views for popping and readable top faces. Compare 512, 1,024, and 2,048 badges using the Phase 5 standalone route and budgets. Record frame times, draw calls, allocations, active face counts, and peak pooled badge counts with multiple visible cartons. Adopt larger variants only when they satisfy the performance and reachability checks.
+- [ ] **Completion check.** A 512-badge carton looks full, each exposed stack can be searched independently, and deeper stock becomes pickable only as the layer above it is removed.
+- **Phase 7 verification.** Runtime and Editor assemblies compiled. Editor playtesting and profiling are pending. The archive shelf now includes a 1,024-badge carton for the deeper capacity check. To change a size, edit its prefab, run **Crachá Tidy → Bake Packed Badge Carton**, save Prototype Room, then run **Crachá Tidy → Bake Production Badge Rosters**. The roster bake uses the capacities of the placed cartons.
 
-- [ ] **8.1 Define the save format.** Store schema and roster versions, character and overrides, player location, container contents, dropped badge placements, returned badge IDs, spendable credits, upgrades, and both door and puzzle states. Persist the ordered hand-stack IDs and active index.
-- [ ] **8.2 Implement writes and restoration.** Use a temporary file and replace the last valid save after a successful write. Restore from IDs and rebuild only nearby objects. Add Continue and safe recovery for incompatible or damaged saves.
-- [ ] **8.3 Verify complete round trips.** Reload during searching, carrying, after purchases, after collecting each special badge, and after each ending or reward. Compare IDs and balances, and confirm returned badges cannot pay twice. Check an interrupted write.
+- **Badge-face diagnosis.** Baked camera occlusion and the 16-face cap are disabled for the comparison. The room visibility, camera framing, and face detail distance rules still apply. Unity compiled in Edit Mode.
+- [ ] **Isolate blank carton faces.** Check all 16 tops from above with an empty hand and then with a badge held. If a face still blanks, aim directly at it, change the viewing angle, and pick it up.
+  - If aiming or moving restores the print, inspect the badge's detail state, camera framing, and room visibility.
+  - If the badge stays blank in hand, inspect its roster ID, portrait recipe, and the pooled badge's Printed face canvas and TextMesh Pro fields.
+  - If the same slot blanks after its next badge is revealed, inspect the local pose, stock mesh overlap, and canvas depth from the side.
+- [ ] **Profile uncapped face detail.** Record active face counts and frame times with the full carton, held badges, and nearby loose stock in view.
+
+### 7.7 Shelf cartons
+
+Start with one reachable shelf bay and one closed 512-badge carton. The first version uses a two-handed carry and keeps the carton on the floor after opening.
+
+- [x] **7.7.1 Set up the shelf and closed carton.** The spawn carton uses intake shelf slot 01 and roster source 3. Closed flaps hide the entire stock, with no real badges spawned inside.
+- [x] **7.7.2 Pick up and carry.** **E** lifts it from the shelf when both hands are free. The player can walk and look while carrying it. **Shift+E** lifts a closed carton again after placing it.
+- [x] **7.7.3 Place on the floor.** The footprint preview shows whether the placement is clear. **E** or **Q** places a carried carton upright on supported floor. Press **E** again to open it. A rejected placement leaves the carton in hand.
+- [x] **7.7.4 Open and search.** **E** on a placed carton checks lid clearance and opens the flaps before displaying the stock and spawning nearby top badges. The open carton stays in place and retains each stack's search progress.
+- [x] **7.7.5 Keep visibility and saves consistent.** The carton stays visible while held and uses its current room after placement. Game designers can tune the shelf slot, carry offset, placement reach and clearance, and flap settings in the Inspector. The shelf, carry, and open state are available for Phase 9 save work.
+- **7.7 verification.** Unity compiled in Edit Mode with zero errors or warnings. Verified the saved shelf connection, closed lid, hidden stock, and 512-badge roster configuration. The lift-to-open route remains for the owner playtest.
+- [ ] **7.7.6 Owner playtest.** Lift the carton, carry it through a doorway, attempt a blocked placement, then set it on clear floor and open it. Check flap clearance, all four corner stacks, and progress after leaving and returning. Verify with Frame Debugger that closed cartons render no badge faces and that opening creates at most one real top badge per populated stack.
+
+### 7.8 Carton sizes and shelf density
+
+Use a mix of carton sizes to move badge stock from always-exposed piles onto shelves. Start with these capacities and tune the mix after profiling.
+
+| Carton | Rows × columns × layers | Capacity | Maximum exposed tops | Placement |
+| --- | --- | ---: | ---: | --- |
+| Small | 2 × 2 × 24 | 96 | 4 | Short shelves and tight spaces |
+| Medium | 3 × 3 × 32 | 288 | 9 | Standard shelf bays |
+| Large | 4 × 4 × 32 | 512 | 16 | Wide shelves, including the intake carton |
+| Deep | 4 × 4 × 64 | 1,024 | 16 | Tall lower shelf bays, pending reachability and profiling |
+
+- [x] **7.8.1 Author shared size profiles.** The four prefabs expose rows, columns, layers, spacing, and physical settings. The Inspector reports capacity and maximum exposed tops. Each size has its own baked shell mesh and all four share the cardboard material.
+- [x] **7.8.2 Bake multiple carton sources.** Sources **3, 145, 146, and 147** hold 512, 96, 288, and 1,024 badges respectively. All three production tiers use identical carton assignments. Verified that every roster ID appears once and the special badges remain in their original slots.
+- [x] **7.8.3 Keep closed shelves cheap.** Each closed carton uses one shell renderer and one active box collider. Stock meshes are allocated on opening and real tops are pooled near the player. Distant open cartons use the simplified stock mesh while retaining per-column progress.
+- [x] **7.8.4 Set shelf density by room.** The original 512 carton stays near spawn. The adjacent intake shelf holds the 96 and 288 cartons, and the lower archive shelf holds the 1,024 carton. Verified shelf footprints before placing the cartons in Edit Mode. Verify carrying access and reachability of the deepest layers during playtesting.
+- [ ] **7.8.5 Profile an equal badge count.** Compare the same route and number of badges before and after replacing exposed pile stock with mixed closed cartons. Measure draw calls, CPU and GPU frame times, memory, active faces, and pooled tops with all cartons closed, one open, and several open. Check far and near transitions, the bottom layer of the deepest carton, and shelf, carry, and lid clearance in the owner's playtest. Choose the supported shelf density from those results.
+
+## 8. Skill tree
+
+Use Office Credits earned on badge returns to unlock permanent skills during the run. Keep the three-card hand, manual reader, and baseline search available from the start. The exit and museum remain reachable without unlocking skills.
+
+- [x] **8.0 Plan Handling and Returns.** Start with **Handling** and **Returns**. Handling expands the hand, then unlocks the desk sweeper for exposed badges within reach. Players can start either branch. Deeper nodes require earlier nodes in their branch.
+  - **Baseline return.** Press **E** at the return reader to scan one active badge. Each eligible badge pays one Office Credit once.
+  - **Handling.** Larger Hand has seven ranks. Each adds one slot, increasing capacity from three to ten. Desk Sweeper starts at rank 0 and can reach rank 10 after unlocking Larger Hand rank 1. By default, each rank adds one badge per **G** press, up to the number of free hand slots. When aimed at an open drawer or box, G takes a random sample of its reachable tops. Each press samples the initial exposed badges once, so a replacement from the same column waits until the next sweep. Floor and desk sweeps use the horizontal angle, reach, and sightline checks.
+  - **Returns 1 — Batch Scan.** Press **Shift+E** at a normal return reader to scan eligible employee badges in hand. **E** still scans just the active badge. Protected badges stay in hand.
+  - **Returns 2 — Carton Auto Feeder.** Requires Batch Scan. Put a carton on the pad beside the dedicated reader in the Open Office. When unlocked, the feeder opens a closed carton if there is lid clearance, then scans one eligible exposed badge directly from the carton per interval. **E** at the feeder pauses or resumes scanning. The default interval is one second. Protected badges remain in their columns and can be retrieved manually.
+- [x] **8.1 Define the progression data.** Spendable credits, lifetime returns, and unlocked skill IDs are tracked separately. The Inspector exposes the node costs, hand capacity bonus, sweep reach and angle, feeder position, dock position and reach, and scan interval. Unlocking checks prerequisites and deducts credits once.
+- [x] **8.2 Build the skill tree screen.** **Esc → Skill Tree** shows both branches, costs, effects, and locked or unlocked states. **Esc** returns to Options and then gameplay.
+- [x] **8.3 Implement node effects.** Sweep uses the existing pickup path. Batch and carton scanning share the same return rules and award one credit per accepted badge. The feeder advances only the accepted carton's column and leaves protected badges accessible.
+- [ ] **8.4 Tune and verify progression.** In the owner's playtest, confirm the first unlock is attainable through ordinary returns, each branch helps a distinct part of the loop, and every special badge remains recoverable. Check insufficient credits, missing prerequisites, and repeat unlock attempts. Leave save/load implementation for Phase 9.
+- [ ] **Completion check.** Credits unlock skills through the tree, prerequisites apply consistently, and the baseline route remains finishable.
+- **Phase 8 verification.** Unity compiled with zero errors or warnings in Edit Mode. Verified clear floor and space for the feeder and pad in the Open Office. Owner playtesting is pending. Check a mixed hand at the batch reader, a partly emptied carton on the feeder pad, pause and resume, and player or CEO badges at the head of a column.
+
+### Drawer grid follow-up
+
+- [x] **Lay out independent stacks.** Drawers now distribute their existing roster IDs across a default **2 rows × 3 columns**. Designers can edit the grid and pitch in the Inspector. Each stack has one pickable top and shared mesh art for the stock underneath. Picking a top advances only its stack. Closing a drawer preserves every stack's order and returns idle tops to the pool.
+- [ ] **Owner playtest.** Open a full drawer and check six separate tops. Pick from two stacks, close and reopen the drawer, and check that both stacks retain progress. At Desk Sweeper rank 2 or higher, aim at an open carton and then an open drawer and press **G** with at least two free hand slots. Check that each press takes distinct tops and that another layer remains in each affected stack.
+- **Floor carton sweep.** Aim at the carton rim or opening, or stand in front of an open, visible carton and press **G**. Check this from standing height. The sweep uses the carton's registered tops and measures reach from the player's body for containers. Pressing **G** before unlocking Desk Sweeper now shows a locked-skill message.
+
+## 9. Save and load — final phase
+
+- [ ] **9.1 Define the save format.** Store schema and roster versions, character and overrides, player location, container contents, dropped badge placements, returned badge IDs, spendable credits, skill ranks keyed by stable node IDs, and both door and puzzle states. Persist the ordered hand-stack IDs and active index.
+- [ ] **9.2 Implement writes and restoration.** Use a temporary file and replace the last valid save after a successful write. Restore from IDs and rebuild only nearby objects. Add Continue and safe recovery for incompatible or damaged saves.
+- [ ] **9.3 Verify complete round trips.** Reload during searching, carrying, after purchases, after collecting each special badge, and after each ending or reward. Compare IDs and balances, and confirm returned badges cannot pay twice. Check an interrupted write.
 - [ ] **Completion check.** A player can quit and resume at each major milestone with the same progress and no lost or duplicated badges.
 
-### Phase 8 save layout
+### Phase 9 save layout
 
 - [ ] Keep the shipped roster read-only. Save its version and content hash, the player profile and portrait recipe, and only the affected name or portrait overrides keyed by badge ID. Record the selected reserve IDs so loading never rerolls substitutes.
 - [ ] Store returned IDs as a bitset or compact sparse list, whichever is smaller. A bitset for one million IDs is 125,000 bytes. Save changes to containers and dropped-card transforms separately from their shipped placements. Record the ordered hand stack and active index along with player position, credits, upgrades, and door and puzzle flags.
