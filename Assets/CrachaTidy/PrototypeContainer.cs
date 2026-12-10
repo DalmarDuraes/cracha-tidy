@@ -63,6 +63,8 @@ public sealed class PrototypeContainer : MonoBehaviour
             return false;
         if (top != null)
         {
+            if (top.TopOfDropStack != top)
+                return false;
             contents.Insert(next, top.Identity.badgeId);
             archive.RecycleBadge(top);
         }

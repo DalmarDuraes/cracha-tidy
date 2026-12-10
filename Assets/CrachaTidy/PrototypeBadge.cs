@@ -16,6 +16,34 @@ public sealed class PrototypeBadge : MonoBehaviour
     private bool roomHidden;
     private bool detailed = true;
     public bool ForceDetail { get; set; }
+    private PrototypeBadge badgeAbove;
+    private PrototypeBadge badgeBelow;
+
+    public PrototypeBadge TopOfDropStack
+    {
+        get
+        {
+            PrototypeBadge top = this;
+            while (top.badgeAbove != null)
+                top = top.badgeAbove;
+            return top;
+        }
+    }
+
+    public void StackOn(PrototypeBadge support, Vector3 position)
+    {
+        badgeBelow = support;
+        support.badgeAbove = this;
+        transform.SetParent(support.transform, true);
+        transform.SetPositionAndRotation(position, support.transform.rotation);
+    }
+
+    public void ClearDropSupport()
+    {
+        if (badgeBelow != null)
+            badgeBelow.badgeAbove = null;
+        badgeBelow = null;
+    }
 
     public void SetDetail(bool enabled)
     {
@@ -162,6 +190,7 @@ public sealed class PrototypeBadge : MonoBehaviour
 
     public void ResetForPool()
     {
+        ClearDropSupport();
         SetRoomRendering(false);
         ForceDetail = false;
         SetDetail(false);

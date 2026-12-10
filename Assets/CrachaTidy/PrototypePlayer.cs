@@ -113,7 +113,7 @@ public sealed class PrototypePlayer : MonoBehaviour
                 Report("Nothing in reach");
             hitTarget = TryAim(out hit);
         }
-        AimedBadge = hitTarget ? hit.collider.GetComponentInParent<PrototypeBadge>() : null;
+        AimedBadge = hitTarget ? hit.collider.GetComponentInParent<PrototypeBadge>()?.TopOfDropStack : null;
         pickupTarget = hand.Count < HandCapacity ? AimedBadge : null;
         pickupOutline.ShowOn(pickupTarget);
     }
@@ -145,7 +145,7 @@ public sealed class PrototypePlayer : MonoBehaviour
         var badge = hit.collider.GetComponentInParent<PrototypeBadge>();
         if (badge != null)
         {
-            PickUp(badge);
+            PickUp(badge.TopOfDropStack);
             return;
         }
         if (hit.collider.GetComponentInParent<PrototypePile>() is { } pile)
@@ -200,6 +200,7 @@ public sealed class PrototypePlayer : MonoBehaviour
             return;
         }
         ClearPickupTarget();
+        badge.ClearDropSupport();
         badge.SetRoomRendering(false);
         archive.TakeFromSource(badge);
         badge.GetComponent<Collider>().enabled = false;
@@ -237,8 +238,11 @@ public sealed class PrototypePlayer : MonoBehaviour
 
     private bool TryPlaceActive(RaycastHit hit)
     {
-        if (hit.normal.y < .9f || hit.collider.GetComponentInParent<PrototypeBadge>() != null ||
-            hit.collider.GetComponentInParent<PrototypePile>() != null)
+        if (hit.normal.y < .9f)
+            return false;
+        if (hit.collider.GetComponentInParent<PrototypeBadge>() is { } support)
+            return TryStackActiveOn(support.TopOfDropStack);
+        if (hit.collider.GetComponentInParent<PrototypePile>() != null)
             return false;
         Vector3 position = hit.point + Vector3.up * .006f;
         if (Physics.CheckBox(position, new Vector3(.029f, .002f, .045f), Quaternion.identity,
@@ -266,6 +270,32 @@ public sealed class PrototypePlayer : MonoBehaviour
         bool HasSupport(Vector3 offset) =>
             Physics.Raycast(position + offset + Vector3.up * .01f, Vector3.down, out RaycastHit support, .028f,
                 InteractionMask, QueryTriggerInteraction.Ignore) && support.collider == hit.collider;
+    }
+
+    private bool TryStackActiveOn(PrototypeBadge support)
+    {
+        if (Active == null || support == Active ||
+            Mathf.Abs(Vector3.Dot(support.transform.forward, Vector3.up)) < .99f ||
+            !support.TryGetComponent(out BoxCollider supportCollider) || !supportCollider.enabled)
+            return false;
+
+        BoxCollider activeCollider = Active.GetComponent<BoxCollider>();
+        Vector3 scale = Active.transform.lossyScale;
+        Vector3 half = new(activeCollider.size.x * Mathf.Abs(scale.x) * .5f,
+            activeCollider.size.z * Mathf.Abs(scale.z) * .5f,
+            activeCollider.size.y * Mathf.Abs(scale.y) * .5f);
+        Vector3 position = supportCollider.bounds.center;
+        position.y = supportCollider.bounds.max.y + half.y + .0006f;
+        Vector3 forward = Vector3.ProjectOnPlane(support.transform.up, Vector3.up);
+        if (Physics.CheckBox(position, half, Quaternion.LookRotation(forward, Vector3.up),
+            InteractionMask, QueryTriggerInteraction.Ignore))
+            return false;
+
+        Active.StackOn(support, position);
+        activeCollider.enabled = true;
+        RemoveActive();
+        Report("Badge stacked");
+        return true;
     }
 
     private void ReturnActiveBadge()
