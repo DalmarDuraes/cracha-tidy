@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using CrachaTidy;
 using UnityEngine;
 
 public sealed class PrototypePile : MonoBehaviour
@@ -31,6 +32,47 @@ public sealed class PrototypePile : MonoBehaviour
     public int Remaining => Unrevealed + exposed.Count;
     public bool IsOpenBox => boxStock != null;
     public int VisualSeed => pileId;
+    internal int SlotCount => IsOpenBox ? boxSlots.Length : LayerSize;
+
+    internal SavedPile Capture()
+    {
+        if (cursor == (IsOpenBox ? Mathf.Min(contents.Count, boxSlots.Length) : 0) && exposed.Count == cursor)
+            return null;
+        var saved = new SavedPile { sourceId = pileId, nextRosterIndex = cursor, exposedTops = new SavedPileTop[exposed.Count] };
+        for (int i = 0; i < exposed.Count; i++)
+        {
+            var card = exposed[i];
+            saved.exposedTops[i] = new SavedPileTop
+            {
+                slotIndex = IsOpenBox ? System.Array.IndexOf(boxSlots, card) : i,
+                badgeId = card.Identity.badgeId,
+                position = card.transform.position,
+                rotation = card.transform.rotation
+            };
+        }
+        return saved;
+    }
+
+    internal void Restore(SavedPile saved)
+    {
+        foreach (var badge in exposed)
+            archive.RecycleBadge(badge);
+        exposed.Clear();
+        System.Array.Clear(boxSlots, 0, boxSlots.Length);
+        cursor = saved.nextRosterIndex;
+        foreach (var top in saved.exposedTops)
+        {
+            var badge = archive.SpawnBadge(top.badgeId, spreadOrigin, top.position);
+            badge.transform.rotation = top.rotation;
+            exposed.Add(badge);
+            if (IsOpenBox)
+                boxSlots[top.slotIndex] = badge;
+        }
+        if (IsOpenBox)
+            RefreshBoxStock();
+        else
+            RefreshMound();
+    }
     public Bounds VisualBounds => IsOpenBox ? new Bounds(spreadOrigin.position, new(.83f, .35f, .52f)) :
         new Bounds(mound.position, mound.lossyScale);
 

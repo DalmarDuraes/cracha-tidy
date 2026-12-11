@@ -9,6 +9,8 @@ public sealed class PrototypeMuseum : MonoBehaviour
     [SerializeField] private SpriteRenderer foundingPhoto;
     private PrototypeBadge exhibit;
     public bool Solved { get; private set; }
+    internal PrototypeBadge Exhibit => exhibit;
+    internal void RestoreSolved(bool solved) => Solved = solved;
 
     public void Initialize(PrototypeArchive archive)
     {

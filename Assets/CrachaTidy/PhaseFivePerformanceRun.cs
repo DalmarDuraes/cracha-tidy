@@ -59,9 +59,7 @@ public sealed class PhaseFivePerformanceRun : MonoBehaviour
         rooms = FindFirstObjectByType<PrototypeRoomVisibility>();
         piles = FindObjectsByType<PrototypePile>(FindObjectsSortMode.None);
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-        occlusionEnabled = Array.IndexOf(Environment.GetCommandLineArgs(), "-badgeNoOcclusion") < 0;
-        if (Camera.main != null)
-            Camera.main.useOcclusionCulling = occlusionEnabled;
+        occlusionEnabled = Camera.main != null && Camera.main.useOcclusionCulling;
         Application.runInBackground = true;
         QualitySettings.vSyncCount = 0;
         Application.targetFrameRate = 120;

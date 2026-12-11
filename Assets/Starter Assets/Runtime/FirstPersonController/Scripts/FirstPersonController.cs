@@ -129,6 +129,12 @@ namespace StarterAssets
 			Grounded = Physics.CheckSphere(spherePosition, GroundedRadius, GroundLayers, QueryTriggerInteraction.Ignore);
 		}
 
+		public void RestoreLookPitch(float pitch)
+		{
+			_cinemachineTargetPitch = Mathf.Clamp(pitch, BottomClamp, TopClamp);
+			CinemachineCameraTarget.transform.localRotation = Quaternion.Euler(_cinemachineTargetPitch, 0f, 0f);
+		}
+
 		private void CameraRotation()
 		{
 			// if there is an input

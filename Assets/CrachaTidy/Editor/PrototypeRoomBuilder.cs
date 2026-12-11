@@ -208,6 +208,9 @@ public static partial class PrototypeRoomBuilder
 
         var main = (GameObject)PrefabUtility.InstantiatePrefab(cameraPrefab);
         main.transform.SetPositionAndRotation(eye.position, eye.rotation);
+        var gameplayCamera = main.GetComponent<Camera>();
+        gameplayCamera.useOcclusionCulling = false;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(gameplayCamera);
         var follow = (GameObject)PrefabUtility.InstantiatePrefab(followPrefab);
         follow.transform.SetPositionAndRotation(eye.position, eye.rotation);
         follow.GetComponent<CinemachineCamera>().Follow = eye;
@@ -216,7 +219,7 @@ public static partial class PrototypeRoomBuilder
             noise.AmplitudeGain = 0f;
 
         var interaction = new SerializedObject(player.AddComponent<PrototypePlayer>());
-        interaction.FindProperty("view").objectReferenceValue = main.GetComponent<Camera>();
+        interaction.FindProperty("view").objectReferenceValue = gameplayCamera;
         interaction.ApplyModifiedPropertiesWithoutUndo();
         foreach (GameObject instance in new[] { player, main, follow })
         {

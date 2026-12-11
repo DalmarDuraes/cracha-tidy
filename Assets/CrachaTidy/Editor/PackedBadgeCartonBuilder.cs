@@ -9,6 +9,7 @@ public static partial class PrototypeRoomBuilder
     internal const string SmallCartonPrefab = CartonFolder + "/Packed Badge Carton Small.prefab";
     internal const string MediumCartonPrefab = CartonFolder + "/Packed Badge Carton Medium.prefab";
     internal const string DeepCartonPrefab = CartonFolder + "/Packed Badge Carton Deep.prefab";
+    internal const string JumboCartonPrefab = CartonFolder + "/Packed Badge Carton Jumbo.prefab";
 
     [MenuItem("Crachá Tidy/Bake Packed Badge Carton")]
     public static void BakePackedBadgeCarton()
@@ -19,8 +20,11 @@ public static partial class PrototypeRoomBuilder
         BakeSize(SmallCartonPrefab, CartonFolder + "/Small", 2, 24);
         BakeSize(MediumCartonPrefab, CartonFolder + "/Medium", 3, 32);
         BakeSize(DeepCartonPrefab, CartonFolder + "/Deep", 4, 64);
+        BakeJumboCarton();
         AssetDatabase.SaveAssets();
     }
+
+    internal static void BakeJumboCarton() => BakeSize(JumboCartonPrefab, CartonFolder + "/Jumbo", 8, 160);
 
     private static void BakeSize(string path, string meshFolder, int side, int layers)
     {

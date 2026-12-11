@@ -11,13 +11,15 @@ public sealed class PackedBadgeCarton : MonoBehaviour
 
     [SerializeField, Range(1, 8)] private int rows = 4;
     [SerializeField, Range(1, 8)] private int columns = 4;
-    [SerializeField, Range(1, 128)] private int layers = 32;
+    [SerializeField, Range(1, 160)] private int layers = 32;
     [SerializeField, Tooltip("Center-to-center stack spacing in meters, across X and Z.")]
     private Vector2 stackPitch = new(.070f, .104f);
     [SerializeField, Min(.0026f), Tooltip("Vertical space per card, in meters.")]
     private float layerPitch = .0026f;
     [SerializeField, Min(0f), Tooltip("Maximum offset of a top card along either horizontal axis, in meters.")]
     private float topOffset = .002f;
+    [SerializeField, Min(0f), Tooltip("Vertical gap in meters between a real top badge and its stock mesh.")]
+    private float stockSurfaceClearance = .0006f;
     [SerializeField, Min(.002f), Tooltip("Cardboard thickness in meters.")]
     private float cardboardThickness = .005f;
     [SerializeField, Min(.01f), Tooltip("Distance from the top cards to the rim, in meters.")]
@@ -26,11 +28,22 @@ public sealed class PackedBadgeCarton : MonoBehaviour
     private float revealDuration = .10f;
     [SerializeField, Tooltip("Stable roster source ID. Keep unique across placed cartons.")]
     private int sourceId = CrachaTidy.OfficeLayout.SpawnCartonId;
+    [Header("Search feedback")]
+    [SerializeField] private ContainerSearchFeedback searchFeedback = new();
+    [SerializeField, TextArea] private string bottomNote;
+    [SerializeField] private bool showBottomNotes = true;
+    [SerializeField, Min(.1f)] private float noteFontSize = .65f;
+    [SerializeField, Tooltip("Note offset from the cardboard bottom center in carton-local meters.")]
+    private Vector3 noteOffset;
+    private TMPro.TextMeshPro note;
+    private bool isChecked;
     [SerializeField, Min(3f), Tooltip("Distance in meters at which the carton switches to pooled top badges.")]
     private float interactionDistance = 4f;
     [SerializeField] private Transform startingShelfSlot;
     [SerializeField] private bool startsClosed;
     [SerializeField, Min(0f)] private float flapOpenDuration = .35f;
+    [SerializeField, Min(0f), Tooltip("Seconds for the carton flaps to close.")]
+    private float flapCloseDuration = .35f;
     [SerializeField, Range(120f, 180f)] private float flapOpenAngle = 150f;
 
     private PrototypeArchive archive;
@@ -55,7 +68,10 @@ public sealed class PackedBadgeCarton : MonoBehaviour
     private GameObject stockObject;
     private PrototypeRoomVisibility visibility;
     private bool opening;
+    private bool closing;
     private float openingTime;
+    [SerializeField, HideInInspector] private bool shelfSupply;
+    private int batchOffset;
 
     public int Rows => rows;
     public int Columns => columns;
@@ -74,9 +90,14 @@ public sealed class PackedBadgeCarton : MonoBehaviour
     public bool IsCarried { get; private set; }
     public bool IsShelved { get; private set; }
     public bool IsOpening => opening;
+    public bool IsClosing => closing;
+    internal bool FeederSuspended { get; set; }
     public bool CanLift => archive != null && !IsOpen && !opening && !IsCarried;
     public bool CanOpen => !IsShelved && CanLift;
     public int Unrevealed { get; private set; }
+    internal string ShelfSlotId => startingShelfSlot != null ? startingShelfSlot.name : null;
+    internal string SaveLayout => System.FormattableString.Invariant(
+        $"{rows}:{columns}:{layers}:{stackPitch.x:R}:{stackPitch.y:R}:{layerPitch:R}:{topOffset:R}:{cardboardThickness:R}:{startsClosed}:{ShelfSlotId}:{shelfSupply}");
     public Vector2 InteriorSize => new(columns * stackPitch.x, rows * stackPitch.y);
 
     public Vector3 StackCenter(int row, int column) =>
@@ -88,7 +109,7 @@ public sealed class PackedBadgeCarton : MonoBehaviour
 
     public Vector3 SlotLocalPosition(int row, int column, int depth)
     {
-        int layer = layers - 1 - depth;
+        int layer = (contents == null ? layers : StackLayers(row * columns + column)) - 1 - depth;
         return StackCenter(row, column) + new Vector3(
             ((row + column + depth * 2) % 3 - 1) * topOffset, (layer + .5f) * layerPitch,
             ((row * 2 + column + depth) % 3 - 1) * topOffset);
@@ -99,7 +120,7 @@ public sealed class PackedBadgeCarton : MonoBehaviour
     public void Initialize(PrototypeArchive owner, IReadOnlyList<int> ids, Transform cameraTransform)
     {
         stockFilter = transform.Find("Baked carton geometry/Packed badge stock")?.GetComponent<MeshFilter>();
-        if (stockFilter == null || (ids.Count != 0 && ids.Count != Capacity))
+        if (stockFilter == null || (!shelfSupply && ids.Count != 0 && ids.Count != Capacity))
         {
             Debug.LogError($"Carton {sourceId} requires a baked mesh and {Capacity} roster slots. Found {ids.Count} slots.", this);
             return;
@@ -107,7 +128,7 @@ public sealed class PackedBadgeCarton : MonoBehaviour
         archive = owner;
         viewer = cameraTransform;
         contents = ids;
-        Unrevealed = ids.Count;
+        Unrevealed = BatchCount;
         visibility = FindFirstObjectByType<PrototypeRoomVisibility>();
         Transform geometry = stockFilter.transform.parent;
         shellColliders = geometry.GetComponentsInChildren<BoxCollider>(true);
@@ -128,17 +149,168 @@ public sealed class PackedBadgeCarton : MonoBehaviour
             ActivateStock();
     }
 
-    private void ActivateStock()
+    internal void ConfigureShelfSupply(int id, Transform slot)
+    {
+        sourceId = id;
+        startsClosed = true;
+        startingShelfSlot = slot;
+        shelfSupply = true;
+    }
+
+    internal bool IsShelfSupply => shelfSupply;
+    internal int BatchOffset => batchOffset;
+    internal int BatchCount => Mathf.Clamp((contents?.Count ?? 0) - batchOffset, 0, Capacity);
+    internal int ReserveCount => Mathf.Max(0, (contents?.Count ?? 0) - batchOffset - BatchCount);
+    private int StackLayers(int stack) => Mathf.Clamp(BatchCount - stack * layers, 0, layers);
+
+    internal string RequestNextCarton()
+    {
+        if (IsCarried || opening || closing || Unrevealed != 0)
+            return "Empty the active carton before requesting another.";
+        if (ReserveCount == 0)
+            return "This shelf has no reserve cartons.";
+        Vector3 half = new(ShellSize.x * .5f, ShellHeight * .5f, ShellSize.y * .5f);
+        Vector3 center = startingShelfSlot.position + Vector3.up * (half.y + .004f);
+        if (!archive.CanRestockShelf(this))
+            return "Give the cleared shelf a moment before restocking.";
+        if (!ShelfSlotIsClear(center, half))
+            return "Clear the shelf slot first.";
+        Restore(new SavedCarton
+        {
+            sourceId = sourceId, placement = CartonPlacement.Shelf, shelfSlotId = ShelfSlotId,
+            batchOffset = batchOffset + BatchCount
+        });
+        archive.RegisterRestockedBatch(this);
+        return "The next carton is ready on this shelf.";
+    }
+
+    internal bool CanReturnToShelf(BadgeSupplyShelf shelf) =>
+        IsCarried && !IsOpen && Unrevealed == 0 && shelf.Carton == this && startingShelfSlot != null;
+
+    internal bool TryReturnToShelf(BadgeSupplyShelf shelf)
+    {
+        if (!CanReturnToShelf(shelf))
+            return false;
+        Vector3 half = new(ShellSize.x * .5f, ShellHeight * .5f, ShellSize.y * .5f);
+        if (!ShelfSlotIsClear(startingShelfSlot.position + Vector3.up * (half.y + .004f), half))
+            return false;
+        IsShelved = true;
+        Place(startingShelfSlot.position, startingShelfSlot.rotation);
+        return true;
+    }
+
+    private bool ShelfSlotIsClear(Vector3 center, Vector3 half)
+    {
+        foreach (var obstacle in Physics.OverlapBox(center, half, startingShelfSlot.rotation,
+                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (!obstacle.transform.IsChildOf(transform))
+                return false;
+        return true;
+    }
+
+    internal string ToggleChecked()
+    {
+        isChecked = !isChecked;
+        RefreshSearchFeedback();
+        return isChecked ? "Carton marked checked" : "Carton mark removed";
+    }
+
+    private void RefreshSearchFeedback()
+    {
+        searchFeedback.SetChecked(isChecked, transform,
+            transform.TransformPoint(new Vector3(0f, ShellHeight * .5f, -ShellSize.y * .5f - .004f)));
+        string text = !string.IsNullOrWhiteSpace(bottomNote) ? bottomNote :
+            sourceId == CrachaTidy.OfficeLayout.SmallCartonId ? "Packing note: please return the label maker." : null;
+        ContainerSearchFeedback.SetNote(ref note, transform,
+            transform.TransformPoint(Vector3.up * (cardboardThickness + .002f) + noteOffset), text,
+            IsOpen && Unrevealed == 0 && showBottomNotes, noteFontSize, InteriorSize.x * .85f,
+            transform.rotation * Quaternion.Euler(90f, 0f, 0f));
+    }
+
+    private void ActivateStock(bool previewOnly = false)
     {
         tops = new PrototypeBadge[rows * columns];
-        taken = new int[tops.Length];
+        taken ??= new int[tops.Length];
         settleUntil = new float[tops.Length];
         stock = new Mesh { name = $"Carton {sourceId} stock", indexFormat = IndexFormat.UInt16 };
         stock.MarkDynamic();
         stockFilter.sharedMesh = stock;
         stockObject.SetActive(true);
         UpdateProximity();
+        if (previewOnly)
+            SetTopCollisions(false);
         if (!nearby)
+            RefreshStock();
+    }
+
+    internal SavedCarton Capture()
+    {
+        if (IsShelved && batchOffset == 0)
+            return null;
+        var depths = new List<SavedCartonDepth>();
+        if (taken != null)
+            for (int i = 0; i < taken.Length; i++)
+                if (taken[i] > 0)
+                    depths.Add(new SavedCartonDepth { stackIndex = i, removedFromTop = taken[i] });
+        return new SavedCarton
+        {
+            sourceId = sourceId,
+            placement = IsShelved ? CartonPlacement.Shelf : IsCarried ? CartonPlacement.Carried : CartonPlacement.Floor,
+            shelfSlotId = IsShelved ? ShelfSlotId : null,
+            batchOffset = batchOffset,
+            isChecked = isChecked,
+            position = transform.position,
+            rotation = transform.rotation,
+            isOpen = (IsOpen && !closing) || opening,
+            feederSuspended = FeederSuspended,
+            changedStacks = depths.ToArray()
+        };
+    }
+
+    internal void Restore(SavedCarton saved)
+    {
+        ReleaseStock();
+        taken = null;
+        batchOffset = saved.batchOffset;
+        isChecked = saved.isChecked;
+        Unrevealed = BatchCount;
+        FeederSuspended = saved.feederSuspended;
+        opening = closing = false;
+        if (saved.changedStacks.Length > 0)
+        {
+            taken = new int[rows * columns];
+            foreach (var depth in saved.changedStacks)
+            {
+                taken[depth.stackIndex] = depth.removedFromTop;
+                Unrevealed -= depth.removedFromTop;
+            }
+        }
+        IsShelved = saved.placement == CartonPlacement.Shelf;
+        IsOpen = saved.isOpen;
+        if (IsShelved)
+            Place(startingShelfSlot.position, startingShelfSlot.rotation);
+        else
+            Place(saved.position, saved.rotation);
+        SetFlapPose(IsOpen ? 1f : 0f);
+        SetShellVisuals(IsOpen);
+        if (IsOpen)
+            ActivateStock();
+        RefreshSearchFeedback();
+    }
+
+    internal void MaterializeSupports(HashSet<int> supports)
+    {
+        if (!IsOpen || contents.Count == 0)
+            return;
+        bool changed = false;
+        for (int stack = 0; stack < tops.Length; stack++)
+            if (tops[stack] == null && taken[stack] < StackLayers(stack) &&
+                supports.Contains(contents[batchOffset + stack * layers + taken[stack]]))
+            {
+                Reveal(stack, false);
+                changed = true;
+            }
+        if (changed)
             RefreshStock();
     }
 
@@ -163,8 +335,45 @@ public sealed class PackedBadgeCarton : MonoBehaviour
 
     public bool TryOpen()
     {
-        if (!CanOpen)
+        if (!CanOpen || !LidHasClearance())
             return false;
+        opening = true;
+        openingTime = 0f;
+        SetShellVisuals(true);
+        ActivateStock(previewOnly: true);
+        if (flapOpenDuration == 0f)
+            FinishOpening();
+        return true;
+    }
+
+    internal string TryClose()
+    {
+        if (!IsOpen || closing)
+            return "The carton is already closing.";
+        if (!LidHasClearance())
+            return "Clear space around the lid before closing.";
+        foreach (var badge in tops)
+            if (badge != null && badge.TopOfDropStack != badge)
+                return "Remove loose badges from the carton before closing.";
+        Vector2 size = InteriorSize;
+        float inside = ShellHeight - cardboardThickness;
+        Vector3 center = transform.TransformPoint(Vector3.up * (cardboardThickness + inside * .5f));
+        foreach (Collider hit in Physics.OverlapBox(center, new Vector3(size.x * .5f, inside * .5f, size.y * .5f),
+                     transform.rotation, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            if (hit.GetComponentInParent<PrototypeBadge>() is { } badge &&
+                System.Array.IndexOf(tops, badge) < 0)
+                return "Remove loose badges from the carton before closing.";
+        FeederSuspended |= archive.IsAtFeeder(this);
+        closing = true;
+        openingTime = 0f;
+        SetTopCollisions(false);
+        if (flapCloseDuration == 0f)
+            FinishClosing();
+        return "Carton closing. Use Shift+E to lift once closed.";
+    }
+
+    private bool LidHasClearance()
+    {
         Vector2 size = ShellSize;
         Vector3 extent = new(size.x * .5f + InteriorSize.x * .5f, InteriorSize.x * .5f + cardboardThickness,
             size.y * .5f);
@@ -173,12 +382,34 @@ public sealed class PackedBadgeCarton : MonoBehaviour
                      Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             if (!obstacle.transform.IsChildOf(transform))
                 return false;
-        opening = true;
-        openingTime = 0f;
-        SetShellVisuals(true);
-        if (flapOpenDuration == 0f)
-            FinishOpening();
         return true;
+    }
+
+    private void FinishClosing()
+    {
+        closing = false;
+        IsOpen = false;
+        SetFlapPose(0f);
+        SetShellVisuals(false);
+        ReleaseStock();
+        UpdateShellVisibility();
+        RefreshSearchFeedback();
+        searchFeedback.PlayClose(archive, transform.position, carton: true);
+    }
+
+    private void ReleaseStock()
+    {
+        if (stock != null)
+        {
+            foreach (var badge in tops)
+                if (badge != null)
+                    archive.RecycleBadge(badge);
+            Destroy(stock);
+            stock = null;
+        }
+        tops = null;
+        settleUntil = null;
+        nearby = false;
     }
 
     private void FinishOpening()
@@ -186,8 +417,16 @@ public sealed class PackedBadgeCarton : MonoBehaviour
         opening = false;
         IsOpen = true;
         SetFlapPose(1f);
-        ActivateStock();
+        SetTopCollisions(true);
         UpdateShellVisibility();
+        RefreshSearchFeedback();
+    }
+
+    private void SetTopCollisions(bool enabled)
+    {
+        foreach (var badge in tops)
+            if (badge != null)
+                badge.GetComponent<Collider>().enabled = enabled;
     }
 
     private void SetShellVisuals(bool showOpenShell)
@@ -238,7 +477,7 @@ public sealed class PackedBadgeCarton : MonoBehaviour
 
     internal void AppendSweepTops(List<PrototypeBadge> badges)
     {
-        if (!IsOpen || tops == null)
+        if (!IsOpen || closing || tops == null)
             return;
         foreach (var top in tops)
             if (top != null)
@@ -247,15 +486,15 @@ public sealed class PackedBadgeCarton : MonoBehaviour
 
     internal bool TryFeedNext()
     {
-        if (!IsOpen || tops == null || Unrevealed == 0)
+        if (!IsOpen || closing || tops == null || Unrevealed == 0)
             return false;
         for (int stack = 0; stack < tops.Length; stack++)
         {
             var top = tops[stack];
-            if (taken[stack] == layers || (top != null && top.TopOfDropStack != top))
+            if (taken[stack] >= StackLayers(stack) || (top != null && top.TopOfDropStack != top))
                 continue;
             int slot = SlotIndex(stack / columns, stack % columns, taken[stack]);
-            BadgeIdentity identity = archive.Roster.Get(contents[slot]);
+            BadgeIdentity identity = archive.Roster.Get(contents[batchOffset + slot]);
             if (!archive.ReturnEmployeeBadge(identity))
                 continue;
             if (top != null)
@@ -274,6 +513,11 @@ public sealed class PackedBadgeCarton : MonoBehaviour
         if (nearby)
             Reveal(stack, true);
         RefreshStock();
+        if (Unrevealed == 0)
+        {
+            RefreshSearchFeedback();
+            searchFeedback.PlayEmpty(archive, transform.position);
+        }
     }
 
     private void LateUpdate()
@@ -281,6 +525,15 @@ public sealed class PackedBadgeCarton : MonoBehaviour
         if (archive == null)
             return;
         UpdateShellVisibility();
+        if (closing)
+        {
+            openingTime += Time.deltaTime;
+            if (openingTime >= flapCloseDuration)
+                FinishClosing();
+            else
+                SetFlapPose(1f - Mathf.SmoothStep(0f, 1f, openingTime / flapCloseDuration));
+            return;
+        }
         if (opening)
         {
             openingTime += Time.deltaTime;
@@ -337,7 +590,7 @@ public sealed class PackedBadgeCarton : MonoBehaviour
 
     private void Reveal(int stack, bool settle)
     {
-        if (contents.Count == 0 || taken[stack] == layers)
+        if (taken[stack] >= StackLayers(stack))
             return;
         int slot = SlotIndex(stack / columns, stack % columns, taken[stack]);
         Vector3 position = TopPosition(stack);
@@ -345,7 +598,7 @@ public sealed class PackedBadgeCarton : MonoBehaviour
         settleUntil[stack] = animate ? Time.time + revealDuration : 0f;
         if (animate)
             position.y += layerPitch * .4f;
-        PrototypeBadge badge = archive.SpawnBadge(contents[slot], transform, transform.TransformPoint(position));
+        PrototypeBadge badge = archive.SpawnBadge(contents[batchOffset + slot], transform, transform.TransformPoint(position));
         badge.transform.localRotation = SlotLocalRotation;
         tops[stack] = badge;
     }
@@ -360,13 +613,16 @@ public sealed class PackedBadgeCarton : MonoBehaviour
             for (int stack = 0; stack < tops.Length; stack++)
             {
                 bool realTop = tops[stack] != null;
-                int layersToDraw = layers - taken[stack] - (realTop ? 1 : 0);
+                int layersToDraw = StackLayers(stack) - taken[stack] - (realTop ? 1 : 0);
                 if (layersToDraw <= 0)
                     continue;
                 Vector3 center = realTop ? StackCenter(stack / columns, stack % columns) : TopPosition(stack);
                 float x0 = center.x - BadgeWidth * .5f, x1 = center.x + BadgeWidth * .5f;
                 float z0 = center.z - BadgeLength * .5f, z1 = center.z + BadgeLength * .5f;
-                float bottom = cardboardThickness, top = bottom + layersToDraw * layerPitch;
+                float bottom = cardboardThickness;
+                float top = bottom + layersToDraw * layerPitch;
+                if (realTop)
+                    top -= Mathf.Min(stockSurfaceClearance, layersToDraw * layerPitch * .5f);
                 Vector3 a = new(x0, bottom, z0), b = new(x1, bottom, z0);
                 Vector3 c = new(x1, bottom, z1), d = new(x0, bottom, z1);
                 Vector3 e = new(x0, top, z0), f = new(x1, top, z0);
@@ -375,7 +631,8 @@ public sealed class PackedBadgeCarton : MonoBehaviour
                 AddQuad(b, f, g, c, .035f, .23f);
                 AddQuad(c, g, h, d, .035f, .23f);
                 AddQuad(d, h, e, a, .035f, .23f);
-                AddQuad(e, h, g, f, realTop ? .035f : .55f, realTop ? .23f : .97f);
+                if (!realTop)
+                    AddQuad(e, h, g, f, .55f, .97f);
             }
         }
         stock.Clear();

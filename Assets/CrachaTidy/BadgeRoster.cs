@@ -29,6 +29,10 @@ namespace CrachaTidy
         private readonly Dictionary<string, int> portraits = new(StringComparer.Ordinal);
         public bool Confirmed { get; private set; }
         public int Count => production != null ? production.Count : data.badges.Length;
+        internal string ResourceKey { get; private set; }
+        internal string ContentHash { get; private set; }
+        internal int Version => production != null ? ProductionRoster.Format : data.version;
+        private static readonly Dictionary<TextAsset, string> rosterHashes = new();
 
         public BadgeRoster(BadgeRosterData data)
         {
@@ -60,16 +64,100 @@ namespace CrachaTidy
             {
                 if (!bakedRosters.TryGetValue(baked, out var table))
                     bakedRosters.Add(baked, table = new ProductionRoster(baked.bytes));
-                return new BadgeRoster(table);
+                return Identify(new BadgeRoster(table), baked, resource);
             }
             var asset = Resources.Load<TextAsset>("Prototype Badge Roster");
-            return new BadgeRoster(JsonUtility.FromJson<BadgeRosterData>(asset.text));
+            return Identify(new BadgeRoster(JsonUtility.FromJson<BadgeRosterData>(asset.text)), asset, asset.name);
+        }
+
+        private static BadgeRoster Identify(BadgeRoster roster, TextAsset asset, string resource)
+        {
+            if (!rosterHashes.TryGetValue(asset, out string hash))
+            {
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                rosterHashes.Add(asset, hash = BitConverter.ToString(sha.ComputeHash(asset.bytes)));
+            }
+            roster.ResourceKey = resource;
+            roster.ContentHash = hash;
+            return roster;
         }
 
         private static readonly Dictionary<TextAsset, ProductionRoster> bakedRosters = new();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ClearReadOnlyTables() => bakedRosters.Clear();
+        private static void ClearReadOnlyTables()
+        {
+            bakedRosters.Clear();
+            rosterHashes.Clear();
+        }
+
+        internal SavedBadgeOverride[] CaptureOverrides()
+        {
+            var changes = new List<SavedBadgeOverride>();
+            foreach (var pair in overrides)
+            {
+                if (pair.Key == PrototypeArchive.PlayerBadgeId)
+                    continue;
+                var original = BaseBadge(pair.Key);
+                var current = pair.Value;
+                changes.Add(new SavedBadgeOverride
+                {
+                    badgeId = pair.Key,
+                    fullName = current.fullName == original.fullName ? null : current.fullName,
+                    portraitRecipe = current.portraitId == original.portraitId ? 0 : current.portraitId,
+                    nameReserveNumber = current.fullName == original.fullName ? 0 : 1,
+                    portraitReserveNumber = current.portraitId == original.portraitId ? 0 : 1
+                });
+            }
+            return changes.ToArray();
+        }
+
+        internal bool ValidateProfile(SavedPlayer player, SavedBadgeOverride[] changes)
+        {
+            if (!player.profileConfirmed || Confirmed)
+                return false;
+            // Validate against a fresh overlay so a failed load leaves the live roster untouched.
+            var probe = production != null ? new BadgeRoster(production) : new BadgeRoster(data);
+            if (!probe.TryConfirm(player.fullName, player.portraitRecipe, player.jobTitle, out _))
+                return false;
+            var profile = probe.Get(PrototypeArchive.PlayerBadgeId);
+            if (profile.fullName != player.fullName || profile.jobTitle != player.jobTitle)
+                return false;
+            var expected = probe.CaptureOverrides();
+            if (expected.Length != changes.Length)
+                return false;
+            foreach (var change in expected)
+                if (!Array.Exists(changes, saved => saved.badgeId == change.badgeId &&
+                    (saved.fullName ?? "") == (change.fullName ?? "") && saved.portraitRecipe == change.portraitRecipe &&
+                    saved.nameReserveNumber == change.nameReserveNumber && saved.portraitReserveNumber == change.portraitReserveNumber))
+                    return false;
+            return true;
+        }
+
+        internal void RestoreProfile(SavedPlayer player, SavedBadgeOverride[] changes)
+        {
+            var identity = BaseBadge(PrototypeArchive.PlayerBadgeId);
+            identity.fullName = player.fullName;
+            identity.jobTitle = player.jobTitle;
+            identity.portraitId = player.portraitRecipe;
+            identity.portraitKey = PortraitArt.Fingerprint(player.portraitRecipe);
+            overrides[identity.badgeId] = identity;
+            foreach (var change in changes)
+            {
+                var employee = BaseBadge(change.badgeId);
+                if (change.nameReserveNumber != 0)
+                    employee.fullName = change.fullName;
+                if (change.portraitReserveNumber != 0)
+                {
+                    employee.portraitId = change.portraitRecipe;
+                    employee.portraitKey = PortraitArt.Fingerprint(change.portraitRecipe);
+                }
+                overrides[employee.badgeId] = employee;
+            }
+            Confirmed = true;
+        }
+
+        private BadgeIdentity BaseBadge(int id) => production != null ? production.Get(id) : data.badges[id - 1];
 
         public BadgeIdentity Get(int id) => overrides.TryGetValue(id, out var badge) ? badge :
             production != null ? production.Get(id) : data.badges[id - 1];

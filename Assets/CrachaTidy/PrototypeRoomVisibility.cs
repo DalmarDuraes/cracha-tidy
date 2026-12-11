@@ -22,8 +22,14 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
 
     [SerializeField] private Room[] rooms;
     [SerializeField] private Doorway[] doorways;
+    [SerializeField, Tooltip("Hide room renderers outside visible rooms. Disable to diagnose rendering artifacts.")]
+    private bool enableRoomVisibility;
 
     private readonly List<PrototypeBadge> dynamicCards = new();
+    [SerializeField, Tooltip("Hide printed badge faces beyond the configured detail distance.")]
+    private bool limitBadgeDetailDistance;
+    [SerializeField, Tooltip("Hide printed badge faces when their centers leave the camera frame.")]
+    private bool limitBadgeDetailToCameraFrame;
     [SerializeField, Min(0f), Tooltip("Distance in meters at which visible badges show their printed faces.")]
     private float detailReach = 5f;
     private List<Renderer>[] roomRenderers;
@@ -79,6 +85,8 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
 
     public bool IsPositionVisible(Vector3 point)
     {
+        if (!enableRoomVisibility)
+            return true;
         int room = RoomAt(point);
         return room < 0 || IsRoomVisible(room);
     }
@@ -94,9 +102,14 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
         if (view == null || roomRenderers == null)
             return;
         nextUpdate = Time.unscaledTime + UpdateInterval;
-        int here = RoomAt(view.transform.position);
+        int here = enableRoomVisibility ? RoomAt(view.transform.position) : -1;
         visible = 0;
-        if (here < 0)
+        if (!enableRoomVisibility)
+        {
+            for (int i = 0; i < rooms.Length; i++)
+                visible |= 1 << i;
+        }
+        else if (here < 0)
         {
             // Crossing into the exterior landing should keep the interior in view.
             visible = rooms.Length == 0 ? 0 : 1;
@@ -139,22 +152,24 @@ public sealed class PrototypeRoomVisibility : MonoBehaviour
             }
             if (!badge.gameObject.activeInHierarchy)
                 continue;
-            int id = RoomAt(badge.transform.position);
+            int id = enableRoomVisibility ? RoomAt(badge.transform.position) : -1;
             bool carried = badge.transform.IsChildOf(view.transform);
             bool hidden = id >= 0 && !IsRoomVisible(id) && !carried;
             badge.SetRoomRendering(hidden);
             bool detail = !hidden && (badge.ForceDetail || (!carried &&
-                (badge == aimedBadge || IsFaceInView(badge.transform.position))));
+                (badge == aimedBadge || PassesFaceDetailFilters(badge.transform.position))));
             if (detail)
                 DetailedCardCount++;
             badge.SetDetail(detail);
         }
     }
 
-    private bool IsFaceInView(Vector3 position)
+    private bool PassesFaceDetailFilters(Vector3 position)
     {
-        if ((position - view.transform.position).sqrMagnitude > detailReach * detailReach)
+        if (limitBadgeDetailDistance && (position - view.transform.position).sqrMagnitude > detailReach * detailReach)
             return false;
+        if (!limitBadgeDetailToCameraFrame)
+            return true;
         Vector3 screen = view.WorldToViewportPoint(position);
         return screen.z >= view.nearClipPlane && screen.x >= 0f && screen.x <= 1f &&
             screen.y >= 0f && screen.y <= 1f;

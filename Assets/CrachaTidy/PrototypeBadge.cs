@@ -37,6 +37,7 @@ public sealed class PrototypeBadge : MonoBehaviour
     public bool ForceDetail { get; set; }
     private PrototypeBadge badgeAbove;
     private PrototypeBadge badgeBelow;
+    internal PrototypeBadge DropSupport => badgeBelow;
 
     public PrototypeBadge TopOfDropStack
     {

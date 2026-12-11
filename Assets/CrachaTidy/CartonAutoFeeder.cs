@@ -9,13 +9,15 @@ public sealed class CartonAutoFeeder : MonoBehaviour
     private float interval;
     private float nextScan;
     private bool paused;
+    internal bool Paused { get => paused; set => paused = value; }
     private string status = "Place a carton on the feeder pad";
 
     public string Prompt => !archive.HasSkill(BadgeSkill.CartonAutoFeeder)
         ? "Carton Auto Feeder locked"
-        : paused ? "E  Resume carton feeder" : $"E  Pause feeder  |  {status}";
+        : paused || archive.FindFeederCarton(dockPosition, dockReach) is { FeederSuspended: true }
+            ? "E  Resume carton feeder" : $"E  Pause feeder  |  {status}";
 
-    internal static void Create(PrototypeArchive archive, Vector3 position, Vector3 dockOffset, float reach, float interval)
+    internal static CartonAutoFeeder Create(PrototypeArchive archive, Vector3 position, Vector3 dockOffset, float reach, float interval)
     {
         var root = new GameObject("Carton Auto Feeder");
         root.transform.position = position;
@@ -36,6 +38,7 @@ public sealed class CartonAutoFeeder : MonoBehaviour
         AddPart("Feeder pedestal", position + Vector3.up * .43f, new(.30f, .86f, .29f), true);
         AddPart("Feeder scanner", position + Vector3.up * .93f, new(.42f, .14f, .33f), true);
         AddPart("Carton feeder pad", feeder.dockPosition + Vector3.up * .004f, new(.62f, .008f, .58f), false);
+        return feeder;
 
         void AddPart(string label, Vector3 center, Vector3 scale, bool solid)
         {
@@ -56,19 +59,32 @@ public sealed class CartonAutoFeeder : MonoBehaviour
     {
         if (!archive.HasSkill(BadgeSkill.CartonAutoFeeder))
             return "Unlock Carton Auto Feeder in the skill tree.";
-        paused = !paused;
+        var carton = archive.FindFeederCarton(dockPosition, dockReach);
+        if (carton is { IsClosing: true })
+            return "Wait for the carton to finish closing.";
+        if (carton is { FeederSuspended: true })
+        {
+            carton.FeederSuspended = false;
+            paused = false;
+        }
+        else
+            paused = !paused;
         nextScan = Time.time + interval;
         return paused ? "Carton feeder paused." : "Carton feeder ready.";
     }
 
+    internal bool IsDocked(PackedBadgeCarton carton) => archive.FindFeederCarton(dockPosition, dockReach) == carton;
+
     private void Update()
     {
-        if (!archive.HasSkill(BadgeSkill.CartonAutoFeeder) || paused || Time.time < nextScan)
+        if (!archive.Roster.Confirmed || !archive.HasSkill(BadgeSkill.CartonAutoFeeder) || paused || Time.time < nextScan)
             return;
         nextScan = Time.time + interval;
         var carton = archive.FindFeederCarton(dockPosition, dockReach);
         if (carton == null)
             status = "Place a carton on the feeder pad";
+        else if (carton.IsClosing || carton.FeederSuspended)
+            status = "Carton closed for handling";
         else if (carton.Unrevealed == 0)
             status = "Carton empty";
         else if (carton.IsOpening)

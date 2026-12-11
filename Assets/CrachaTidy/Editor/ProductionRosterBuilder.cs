@@ -22,7 +22,7 @@ public static class ProductionRosterBuilder
             throw new InvalidOperationException("Save Prototype Room before baking its carton roster assignments.");
         var cartons = scene.GetRootGameObjects()
             .SelectMany(root => root.GetComponentsInChildren<PackedBadgeCarton>(true))
-            .OrderBy(carton => carton.SourceId).ToArray();
+            .Where(carton => !carton.IsShelfSupply).OrderBy(carton => carton.SourceId).ToArray();
         var assignments = new Dictionary<int, int[]>();
         foreach (var carton in cartons)
         {
